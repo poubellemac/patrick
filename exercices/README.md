@@ -8,9 +8,9 @@ Une série = 6 bonnes réponses, en alternant français, maths, orthographe et c
 
 ## Difficulté
 
-La difficulté monte doucement : 6 questions de CE2 la première semaine, puis la 6e passe au CM1, puis une de plus tous les 4 jours, jusqu'à 2 de CE2 et 4 de CM1. Les 2 premières restent toujours faciles. On ne monte que si 8 réponses sur 10 sont justes ; on redescend d'un cran si moins de la moitié des 10 dernières le sont.
+La difficulté monte doucement : 6 questions de CE2 pendant les 7 premiers jours de jeu, puis la 6e passe au CM1, puis une de plus tous les 4 jours de jeu, jusqu'à 2 de CE2 et 4 de CM1. Les 2 premières restent toujours faciles. On ne monte que si 8 réponses sur 10 sont justes ; on redescend d'un cran si moins de la moitié des 10 dernières le sont.
 
-Dans `reglages` : `debut` est la date de départ (`"2027-01-02"`). Tant qu'il vaut `null`, rien n'est compté. **Changer cette date remet la progression à zéro.** `joursParCran` règle les délais.
+Dans `reglages` : `debut` est la date de départ (`"2027-01-02"`). Tant qu'il vaut `null`, rien n'est compté. **Changer cette date remet la progression à zéro.** `joursParCran` règle les délais. Un jour sans exercice ne compte pas.
 
 ## Changer les exercices
 

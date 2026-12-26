@@ -24,32 +24,33 @@ let vues = [];              // dernières questions, pour ne pas les reposer
 
 // ---------- Difficulté ----------
 // « cran » = nombre de questions de niveau CM1 à la fin de la série, de 0 à 4.
-// On monte d'un cran après quelques jours si les réponses sont bonnes, on redescend si elles ne le sont pas.
+// On monte d'un cran après quelques jours de jeu (pas de calendrier : le téléphone n'est prêté que de temps en temps) si les réponses sont bonnes, on redescend si elles ne le sont pas.
 // Le compte commence à la première réponse après « reglages.debut » ; changer cette date remet tout à zéro.
 // Tant que « debut » est vide, rien n'est compté : la page reste au plus facile (essais des adultes).
-const JOUR = 86400000;
+const jourLocal = () => { const d = new Date(Date.now()); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-'); };
 const debutPrevu = () => donnees.reglages.debut || null;
 function lireProgres() {
   const p = memoire.lire('progres', null), d = debutPrevu();
-  return p && p.debut === d ? p : { debut: d, cran: 0, depuis: null, notes: [] };
+  return p && p.debut === d && Array.isArray(p.jours) ? p : { debut: d, cran: 0, jours: [], notes: [] };
 }
 function noter(juste) {
   if (!debutPrevu() || Date.now() < Date.parse(debutPrevu())) return;
   const p = lireProgres();
-  p.depuis = p.depuis || Date.now();
+  if (!p.jours.includes(jourLocal())) p.jours.push(jourLocal());
   p.notes = [...p.notes, juste ? 1 : 0].slice(-20);
   memoire.ecrire('progres', p);
 }
 // Appelé au début de chaque série, jamais au milieu.
 function ajuster() {
   const p = lireProgres(), n = p.notes.length;
-  if (!p.depuis) return p.cran;
+  if (!n) return p.cran;
   const reussite = l => l.reduce((a, b) => a + b, 0) / l.length;
+  const joues = p.jours.filter(j => j !== jourLocal()).length;   // jours de jeu avant aujourd'hui, à ce cran
   const jours = (donnees.reglages.joursParCran || [7, 4, 4, 4])[p.cran];
   let cran = p.cran;
   if (cran > 0 && n >= 10 && reussite(p.notes.slice(-10)) < 0.5) cran--;
-  else if (jours && n >= 12 && reussite(p.notes) >= 0.8 && Date.now() - p.depuis >= jours * JOUR) cran++;
-  if (cran !== p.cran) memoire.ecrire('progres', { ...p, cran, depuis: Date.now(), notes: [] });
+  else if (jours && n >= 12 && reussite(p.notes) >= 0.8 && joues >= jours) cran++;
+  if (cran !== p.cran) memoire.ecrire('progres', { ...p, cran, jours: [], notes: [] });
   return cran;
 }
 const estFacile = () => bonnes < FACILES || bonnes < donnees.reglages.bonnesReponses - cran;
