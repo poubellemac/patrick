@@ -17,13 +17,15 @@ Dans `reglages` : `debut` est la date de départ (`"2027-01-02"`). Tant qu'il va
 Tout est dans `exercices.json`. La page va le chercher en ligne à chaque ouverture, puis toutes les 10 minutes : rien à changer sur le téléphone. Sans réseau, elle garde la dernière copie.
 
 - `reglages` : bonnes réponses, minutes de temps libre, et `partDevoirs` (0,75 : en maths et en conjugaison, 3 questions sur 4 viennent des leçons, le reste est tiré au hasard) ;
+- `qcmDebut` (2) : les 2 premières questions sont des QCM ; `partQcm` (0,5) : ensuite, environ une sur deux. Ces deux réglages sont aussi dans `reglages` ;
 - `devoirs` : les leçons. `matiere` : français, maths, orthographe, conjugaison ou monde. `poids` (facultatif) : 3 fait sortir la leçon 3 fois plus souvent ;
 - `problemes` et `conjugaison` : pour les questions tirées au hasard.
 
 Une question : `{"q": "La moitié de 8 ?", "r": ["4"], "aide": "4 + 4 = 8", "niveau": 1}`. En option :
 - `r` : plusieurs réponses acceptées, la première est celle affichée ;
 - `niveau` : 1 = CE2 (par défaut), 2 ou 3 = CM1 ;
-- `choix` : 2 à 5 propositions, dont la première réponse de `r`. Sans `choix`, l'enfant écrit ;
+- `faux` : 2 ou 3 mauvaises réponses. La question sort alors tantôt en QCM, tantôt à écrire (inutile si la réponse est un nombre entier) ;
+- `choix` : 2 à 5 propositions, dont la première réponse de `r`. La question sort toujours en QCM ;
 - `avant` : pronom affiché devant la réponse ;
 - `memoriser` : mot montré, puis caché, à écrire de mémoire ;
 - `horloge` : `[8, 45]` dessine l'heure ; `polygone` : `5` dessine une figure à 5 côtés.

@@ -82,7 +82,8 @@ function conjugaison(facile) {
   const liste = duNiveau(donnees.conjugaison, facile);
   const c = parmi(liste.length ? liste : donnees.conjugaison), i = hasard(0, 5), forme = c.formes[i];
   const pronom = i === 0 && /^[aeiouyéêèh]/i.test(forme) ? "j'" : parmi(PRONOMS[i]);
-  return { q: `Conjugue « ${c.verbe} » : ${c.temps}`, avant: pronom, r: [forme], aide: `${pronom}${pronom === "j'" ? '' : ' '}${forme}`, titre: 'Conjugaison' };
+  const faux = melanger([...new Set(c.formes)].filter(f => f !== forme)).slice(0, 3);
+  return { q: `Conjugue « ${c.verbe} » : ${c.temps}`, avant: pronom, r: [forme], faux, aide: `${pronom}${pronom === "j'" ? '' : ' '}${forme}`, titre: 'Conjugaison' };
 }
 
 function maths(facile) {
@@ -90,11 +91,27 @@ function maths(facile) {
   return { ...(liste.length && Math.random() < 0.35 ? parmi(liste) : calcul(facile ? 1 : hasard(2, 3))), titre: 'Maths' };
 }
 
+// Trois nombres proches du bon, pour un QCM de calcul.
+function fauxNombres(bon) {
+  const y = Number(bon), ecarts = y < 12 ? [1, -1, 2, -2, 3] : [1, -1, 10, -10, 2, -2];
+  return melanger([...new Set(ecarts.map(e => y + e).filter(v => v >= 0))]).slice(0, 3).map(String);
+}
+// Une question peut se poser en QCM si elle a des choix, de mauvaises réponses (« faux ») ou un nombre entier pour réponse.
+const entier = q => /^\d+$/.test(q.r[0]);
+const possibleEnQcm = q => !!(q.choix || q.faux || entier(q));
+
+function mettreEnQcm(q) {
+  const choix = q.choix || [q.r[0], ...(q.faux || fauxNombres(q.r[0]))];
+  const texte = q.q.replace(/ Écris par exemple .*$/, '').replace(/^Prends une feuille et pose :/, 'Calcule :').replace(/R?[ÉEé]cris/g, 'Choisis');
+  // Les nombres restent dans l'ordre, les mots sont mélangés.
+  return { ...q, q: texte, choix: choix.every(c => /^\d+$/.test(c)) ? [...choix].sort((a, b) => a - b) : melanger(choix) };
+}
+
 // Une question prise dans les leçons. « poids » (1 par défaut) fait sortir une leçon plus souvent.
-function lecon(matiere, facile) {
+function lecon(matiere, facile, qcm) {
   const lots = donnees.devoirs
     .filter(d => !matiere || (d.matiere || 'français') === matiere)
-    .map(d => ({ titre: d.titre, poids: d.poids || 1, questions: duNiveau(d.questions, facile) }))
+    .map(d => ({ titre: d.titre, poids: d.poids || 1, questions: duNiveau(d.questions, facile).filter(q => qcm ? possibleEnQcm(q) : !q.choix) }))
     .filter(d => d.questions.length);
   if (!lots.length) return null;
   let x = Math.random() * lots.reduce((t, d) => t + d.poids, 0), i = 0;
@@ -115,11 +132,15 @@ function programmer() {
 }
 
 function tirer() {
+  const { partDevoirs = 0.75, qcmDebut = 2, partQcm = 0.5 } = donnees.reglages;
   const facile = estFacile(), matiere = programme[bonnes];
-  const part = donnees.reglages.partDevoirs ?? 0.75;
-  if (matiere === 'maths' && Math.random() >= part) return maths(facile);
-  if (matiere === 'conjugaison' && Math.random() >= part) return conjugaison(facile);
-  return lecon(matiere, facile) || (matiere === 'conjugaison' ? conjugaison(facile) : maths(facile));
+  const qcm = bonnes < qcmDebut || Math.random() < partQcm;
+  const auHasard = () => matiere === 'conjugaison' ? conjugaison(facile) : maths(facile);
+  let e = null;
+  if (!['maths', 'conjugaison'].includes(matiere) || Math.random() < partDevoirs)
+    e = lecon(matiere, facile, qcm) || lecon(matiere, facile, true);   // certaines leçons n'existent qu'en QCM
+  e = e || auHasard();
+  return e.choix || (qcm && possibleEnQcm(e)) ? mettreEnQcm(e) : e;
 }
 
 function nouvelle() {
@@ -128,8 +149,6 @@ function nouvelle() {
     if (!vues.includes(cle(exo))) break;
   }
   vues = [...vues, cle(exo)].slice(-60);
-  // Les nombres restent dans l'ordre, les mots sont mélangés.
-  if (exo.choix) exo.choix = exo.choix.every(c => /^\d+$/.test(c)) ? [...exo.choix].sort((a, b) => a - b) : melanger(exo.choix);
   saisie = ''; etat = exo.memoriser ? 'lecture' : 'saisie'; essaiAccent = false;
   $('retour').innerHTML = '';
   afficher();
@@ -330,10 +349,10 @@ function dessin() {
 }
 
 function afficherReponse() {
-  const r = $('reponse'); r.innerHTML = ''; r.hidden = !!exo.choix || etat === 'lecture';
+  const r = $('reponse'); r.innerHTML = ''; r.hidden = (!!exo.choix && !exo.avant) || etat === 'lecture';
   if (exo.avant) { const s = document.createElement('span'); s.className = 'avant'; s.textContent = exo.avant; r.append(s); }
   const t = document.createElement('span'); t.style.whiteSpace = 'pre-wrap'; t.textContent = saisie; r.append(t);
-  if (etat === 'saisie') { const c = document.createElement('span'); c.className = 'curseur'; r.append(c); }
+  if (etat === 'saisie' && !exo.choix) { const c = document.createElement('span'); c.className = 'curseur'; r.append(c); }
   const v = $('valider'); if (v) v.disabled = etat === 'saisie' && !saisie.trim();
 }
 
@@ -351,7 +370,7 @@ function afficher() {
 
 // Clavier d'ordinateur, pour essayer la page
 addEventListener('keydown', e => {
-  if (!exo || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
+  if (!exo || exo.choix && etat === 'saisie' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Enter') { e.preventDefault(); valider(); }
   else if (e.key === 'Backspace') effacer();
   else if (e.key.length === 1) { e.preventDefault(); ecrire(e.key)(); }
