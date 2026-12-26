@@ -1,6 +1,6 @@
 # Exercices
 
-Page d'exercices pour enfant (CM1-CM2) : maths et conjugaison, réponses à taper. Au bout de 6 bonnes réponses, elle débloque du temps libre sur un téléphone Android équipé de Tasker. Ouverte dans un navigateur, elle marche aussi, sans rien débloquer.
+Page d'exercices pour enfant (CE2-CM1) : maths, français, sciences, histoire et géographie, réponses à taper. Au bout de 6 bonnes réponses, elle débloque du temps libre sur un téléphone Android équipé de Tasker. Ouverte dans un navigateur, elle marche aussi, sans rien débloquer.
 
 Essayer : https://poubellemac.github.io/patrick/exercices/
 

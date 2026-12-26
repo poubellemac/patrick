@@ -71,7 +71,7 @@ function nouvelle() {
 const cle = e => `${e.q}|${e.avant || ''}`;
 
 // ---------- Correction ----------
-const propre = t => t.toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim();
+const propre = t => t.toLowerCase().replace(/[’`]/g, "'").replace(/œ/g, 'oe').replace(/[.?!]+\s*$/, '').replace(/\s+/g, ' ').trim();
 const chiffres = t => /^[\d\s.,]+$/.test(t) ? t.replace(/\s/g, '').replace('.', ',') : t;
 const sansAccent = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -118,12 +118,12 @@ function gagner() {
 }
 
 // ---------- Affichage et clavier ----------
-const LETTRES = ['azertyuiop', 'qsdfghjklm', 'wxcvbn', 'éèêàùçîôû'];
+const LETTRES = ['azertyuiop', 'qsdfghjklm', 'wxcvbn', 'éèêàâùçîôû'];
 function touche(texte, action, classe = '') {
   const b = document.createElement('button');
   b.className = 't ' + classe; b.textContent = texte; b.onclick = action; return b;
 }
-const ecrire = c => () => { if (etat === 'saisie' && saisie.length < 30) { saisie += c; afficherReponse(); } };
+const ecrire = c => () => { if (etat === 'saisie' && saisie.length < 60) { saisie += c; afficherReponse(); } };
 const effacer = () => { if (etat === 'saisie') { saisie = saisie.slice(0, -1); afficherReponse(); } };
 
 function clavier() {
