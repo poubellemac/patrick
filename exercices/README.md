@@ -1,18 +1,31 @@
 # Exercices
 
-Page d'exercices pour enfant (CE2-CM1) : maths, français, sciences, histoire et géographie, réponses à taper. Au bout de 6 bonnes réponses, elle débloque du temps libre sur un téléphone Android équipé de Tasker. Ouverte dans un navigateur, elle marche aussi, sans rien débloquer.
+Page d'exercices pour enfant (CE2-CM1) : maths, français, sciences, histoire et géographie, réponses à taper ou à choisir. Au bout de 6 bonnes réponses, elle débloque du temps libre sur un téléphone Android équipé de Tasker. Ouverte dans un navigateur, elle marche aussi, sans rien débloquer.
 
 Essayer : https://poubellemac.github.io/patrick/exercices/
 
+Une série = 6 bonnes réponses, en alternant français, maths, orthographe et conjugaison (plus une question de sciences, d'histoire ou de géographie). Après une erreur, la page montre la correction pendant quelques secondes, puis pose une autre question du même niveau et de la même matière.
+
+## Difficulté
+
+La difficulté monte doucement : 6 questions de CE2 la première semaine, puis la 6e passe au CM1, puis une de plus tous les 4 jours, jusqu'à 2 de CE2 et 4 de CM1. Les 2 premières restent toujours faciles. On ne monte que si 8 réponses sur 10 sont justes ; on redescend d'un cran si moins de la moitié des 10 dernières le sont.
+
+Dans `reglages` : `debut` est la date de départ (`"2027-01-02"`). Tant qu'il vaut `null`, rien n'est compté. **Changer cette date remet la progression à zéro.** `joursParCran` règle les délais.
+
 ## Changer les exercices
 
-Tout est dans `exercices.json` :
-- `reglages` : nombre de bonnes réponses et minutes de temps libre ;
-- `devoirs` : les leçons du moment. Quand il y en a, environ une question sur deux vient de là. Exemple :
-  `{"titre": "Leçon sur les fractions", "questions": [{"q": "La moitié de 8 ?", "r": ["4"], "aide": "4 + 4 = 8"}]}` ;
-- `problemes` : questions de maths, avec un niveau de 1 à 3 ;
-- `conjugaison` : un verbe, un temps, les 6 formes.
+Tout est dans `exercices.json`. La page va le chercher en ligne à chaque ouverture, puis toutes les 10 minutes : rien à changer sur le téléphone. Sans réseau, elle garde la dernière copie.
 
-Les calculs sont tirés au hasard par `page.js`. Le niveau monte après 5 réussites de suite et descend après 2 erreurs de suite.
+- `reglages` : bonnes réponses, minutes de temps libre, et `partDevoirs` (0,75 : en maths et en conjugaison, 3 questions sur 4 viennent des leçons, le reste est tiré au hasard) ;
+- `devoirs` : les leçons. `matiere` : français, maths, orthographe, conjugaison ou monde. `poids` (facultatif) : 3 fait sortir la leçon 3 fois plus souvent ;
+- `problemes` et `conjugaison` : pour les questions tirées au hasard.
+
+Une question : `{"q": "La moitié de 8 ?", "r": ["4"], "aide": "4 + 4 = 8", "niveau": 1}`. En option :
+- `r` : plusieurs réponses acceptées, la première est celle affichée ;
+- `niveau` : 1 = CE2 (par défaut), 2 ou 3 = CM1 ;
+- `choix` : 2 à 5 propositions, dont la première réponse de `r`. Sans `choix`, l'enfant écrit ;
+- `avant` : pronom affiché devant la réponse ;
+- `memoriser` : mot montré, puis caché, à écrire de mémoire ;
+- `horloge` : `[8, 45]` dessine l'heure ; `polygone` : `5` dessine une figure à 5 côtés.
 
 Le dépôt est public : jamais de nom d'enfant, d'école, ni de photo de devoirs ici.

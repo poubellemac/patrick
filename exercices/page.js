@@ -11,10 +11,48 @@ const memoire = {
   ecrire(c, v) { try { localStorage.setItem('exo_' + c, JSON.stringify(v)); } catch (e) { /* pas de mémoire : tant pis */ } }
 };
 
+const FACILES = 2;          // les 2 premières questions d'une série restent toujours faciles
+const ATTENTE = 5;          // secondes à attendre après une erreur
+const ATTENTE_LONGUE = 10;  // à partir de 3 erreurs de suite : répondre au hasard ne sert à rien
+const BASE = ['français', 'maths', 'orthographe', 'conjugaison'];
+
 let donnees = null, exo = null, saisie = '', bonnes = 0, etat = 'saisie', essaiAccent = false;
-let vues = [];                                   // dernières questions, pour ne pas les reposer
-const niveau = memoire.lire('niveau', { maths: 1, conjugaison: 1 });
-const serie = { maths: 0, conjugaison: 0 };      // > 0 : réussites de suite ; < 0 : erreurs de suite
+let fautes = 0;             // erreurs de suite
+let cran = 0;               // difficulté de la série, voir ajuster()
+let programme = [];         // la matière de chacune des bonnes réponses de la série
+let vues = [];              // dernières questions, pour ne pas les reposer
+
+// ---------- Difficulté ----------
+// « cran » = nombre de questions de niveau CM1 à la fin de la série, de 0 à 4.
+// On monte d'un cran après quelques jours si les réponses sont bonnes, on redescend si elles ne le sont pas.
+// Le compte commence à la première réponse après « reglages.debut » ; changer cette date remet tout à zéro.
+// Tant que « debut » est vide, rien n'est compté : la page reste au plus facile (essais des adultes).
+const JOUR = 86400000;
+const debutPrevu = () => donnees.reglages.debut || null;
+function lireProgres() {
+  const p = memoire.lire('progres', null), d = debutPrevu();
+  return p && p.debut === d ? p : { debut: d, cran: 0, depuis: null, notes: [] };
+}
+function noter(juste) {
+  if (!debutPrevu() || Date.now() < Date.parse(debutPrevu())) return;
+  const p = lireProgres();
+  p.depuis = p.depuis || Date.now();
+  p.notes = [...p.notes, juste ? 1 : 0].slice(-20);
+  memoire.ecrire('progres', p);
+}
+// Appelé au début de chaque série, jamais au milieu.
+function ajuster() {
+  const p = lireProgres(), n = p.notes.length;
+  if (!p.depuis) return p.cran;
+  const reussite = l => l.reduce((a, b) => a + b, 0) / l.length;
+  const jours = (donnees.reglages.joursParCran || [7, 4, 4, 4])[p.cran];
+  let cran = p.cran;
+  if (cran > 0 && n >= 10 && reussite(p.notes.slice(-10)) < 0.5) cran--;
+  else if (jours && n >= 12 && reussite(p.notes) >= 0.8 && Date.now() - p.depuis >= jours * JOUR) cran++;
+  if (cran !== p.cran) memoire.ecrire('progres', { ...p, cran, depuis: Date.now(), notes: [] });
+  return cran;
+}
+const estFacile = () => bonnes < FACILES || bonnes < donnees.reglages.bonnesReponses - cran;
 
 // ---------- Tasker ----------
 function tasker(tache, param) {
@@ -25,6 +63,8 @@ function tasker(tache, param) {
 }
 
 // ---------- Questions ----------
+const melanger = l => { const m = [...l]; for (let i = m.length - 1; i > 0; i--) { const j = hasard(0, i);[m[i], m[j]] = [m[j], m[i]]; } return m; };
+
 function calcul(n) {
   let a, b;
   const type = parmi(n === 1 ? ['+', '-', '×'] : ['+', '-', '×', '÷']);
@@ -36,48 +76,158 @@ function calcul(n) {
 }
 
 const PRONOMS = [['je'], ['tu'], ['il', 'elle', 'on'], ['nous'], ['vous'], ['ils', 'elles']];
-function conjugaison(n) {
-  const liste = donnees.conjugaison.filter(c => c.niveau <= n && c.niveau >= n - 1);
+const duNiveau = (liste, facile) => liste.filter(x => ((x.niveau || 1) === 1) === facile);
+
+function conjugaison(facile) {
+  const liste = duNiveau(donnees.conjugaison, facile);
   const c = parmi(liste.length ? liste : donnees.conjugaison), i = hasard(0, 5), forme = c.formes[i];
   const pronom = i === 0 && /^[aeiouyéêèh]/i.test(forme) ? "j'" : parmi(PRONOMS[i]);
-  return { q: `Conjugue « ${c.verbe} » : ${c.temps}`, avant: pronom, r: [forme], aide: `${pronom}${pronom === "j'" ? '' : ' '}${forme}` };
+  return { q: `Conjugue « ${c.verbe} » : ${c.temps}`, avant: pronom, r: [forme], aide: `${pronom}${pronom === "j'" ? '' : ' '}${forme}`, titre: 'Conjugaison' };
 }
 
-function probleme(n) {
-  const liste = donnees.problemes.filter(p => p.niveau <= n && p.niveau >= n - 1);
-  return liste.length ? parmi(liste) : calcul(n);
+function maths(facile) {
+  const liste = duNiveau(donnees.problemes, facile);
+  return { ...(liste.length && Math.random() < 0.35 ? parmi(liste) : calcul(facile ? 1 : hasard(2, 3))), titre: 'Maths' };
+}
+
+// Une question prise dans les leçons. « poids » (1 par défaut) fait sortir une leçon plus souvent.
+function lecon(matiere, facile) {
+  const lots = donnees.devoirs
+    .filter(d => !matiere || (d.matiere || 'français') === matiere)
+    .map(d => ({ titre: d.titre, poids: d.poids || 1, questions: duNiveau(d.questions, facile) }))
+    .filter(d => d.questions.length);
+  if (!lots.length) return null;
+  let x = Math.random() * lots.reduce((t, d) => t + d.poids, 0), i = 0;
+  while (i < lots.length - 1 && (x -= lots[i].poids) >= 0) i++;
+  return { ...parmi(lots[i].questions), titre: lots[i].titre };
+}
+
+// Les matières de la série, mélangées, sans deux fois la même à la suite.
+function programmer() {
+  const but = donnees.reglages.bonnesReponses;
+  let p, essai = 0;
+  do {
+    const suite = [...BASE, 'monde', parmi(['maths', 'français'])];
+    while (suite.length < but) suite.push(...melanger(BASE));
+    p = melanger(suite.slice(0, but));
+  } while (p.some((m, i) => i && m === p[i - 1]) && ++essai < 200);
+  return p;
+}
+
+function tirer() {
+  const facile = estFacile(), matiere = programme[bonnes];
+  const part = donnees.reglages.partDevoirs ?? 0.75;
+  if (matiere === 'maths' && Math.random() >= part) return maths(facile);
+  if (matiere === 'conjugaison' && Math.random() >= part) return conjugaison(facile);
+  return lecon(matiere, facile) || (matiere === 'conjugaison' ? conjugaison(facile) : maths(facile));
 }
 
 function nouvelle() {
-  const matiere = bonnes % 2 ? 'conjugaison' : 'maths';
   for (let essai = 0; essai < 30; essai++) {
-    let e;
-    // S'il y a des devoirs du moment, une question sur deux vient de là.
-    if (donnees.devoirs.length && Math.random() < 0.5) {
-      const d = parmi(donnees.devoirs);
-      e = { ...parmi(d.questions), matiere: 'devoirs', titre: d.titre };
-    } else if (matiere === 'maths') {
-      const n = niveau.maths;
-      e = { ...(Math.random() < 0.65 ? calcul(n) : probleme(n)), matiere, titre: 'Maths' };
-    } else e = { ...conjugaison(niveau.conjugaison), matiere, titre: 'Conjugaison' };
-    exo = e;
-    if (!vues.includes(cle(e))) break;
+    exo = tirer();
+    if (!vues.includes(cle(exo))) break;
   }
-  vues = [...vues, cle(exo)].slice(-15);
-  saisie = ''; etat = 'saisie'; essaiAccent = false;
+  vues = [...vues, cle(exo)].slice(-60);
+  // Les nombres restent dans l'ordre, les mots sont mélangés.
+  if (exo.choix) exo.choix = exo.choix.every(c => /^\d+$/.test(c)) ? [...exo.choix].sort((a, b) => a - b) : melanger(exo.choix);
+  saisie = ''; etat = exo.memoriser ? 'lecture' : 'saisie'; essaiAccent = false;
   $('retour').innerHTML = '';
   afficher();
 }
-const cle = e => `${e.q}|${e.avant || ''}`;
+const cle = e => [e.q, e.avant, e.memoriser, e.horloge, e.polygone].join('|');
 
 // ---------- Correction ----------
 const propre = t => t.toLowerCase().replace(/[’`]/g, "'").replace(/œ/g, 'oe').replace(/[.?!]+\s*$/, '').replace(/\s+/g, ' ').trim();
-const chiffres = t => /^[\d\s.,]+$/.test(t) ? t.replace(/\s/g, '').replace('.', ',') : t;
+const chiffres = t => /^[\d\s.,h]+$/.test(t) ? t.replace(/\s/g, '').replace('.', ',') : t;
 const sansAccent = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-function ligne(classe, texte) { const p = document.createElement('p'); p.className = classe; p.textContent = texte; $('retour').append(p); }
+function ligne(classe, texte) { const p = document.createElement('p'); p.className = classe; p.textContent = texte; $('retour').append(p); return p; }
+
+// Nombre de lettres à changer pour passer d'un mot à l'autre.
+function distance(a, b) {
+  let d = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const n = [i];
+    for (let j = 1; j <= b.length; j++) n[j] = Math.min(d[j] + 1, n[j - 1] + 1, d[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    d = n;
+  }
+  return d[b.length];
+}
+
+// Les lettres communes aux deux textes, dans l'ordre : le reste est à montrer en couleur.
+function communes(a, b) {
+  const t = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--)
+    t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const ia = new Set(), ib = new Set();
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i] === b[j]) { ia.add(i++); ib.add(j++); } else if (t[i + 1][j] >= t[i][j + 1]) i++; else j++;
+  }
+  return [ia, ib];
+}
+function comparer(debut, texte, bonsIndices, classe) {
+  const p = ligne('compare', debut);
+  [...texte].forEach((c, i) => {
+    const s = document.createElement('span'); s.textContent = c;
+    if (!bonsIndices.has(i)) s.className = classe;
+    p.append(s);
+  });
+}
+
+const estNombre = t => /^\d+(,\d+)?$/.test(t);
+
+// Une explication courte si la réponse est proche de la bonne, sinon null.
+function indice(r, bonne) {
+  if (estNombre(r) && estNombre(bonne)) {
+    const x = parseFloat(r.replace(',', '.')), y = parseFloat(bonne.replace(',', '.')), e = Math.abs(x - y);
+    if (e === 0) return null;
+    if (r.length === bonne.length && r.length > 1 && [...r].sort().join() === [...bonne].sort().join()) return 'Tu as les bons chiffres, mais pas dans le bon ordre.';
+    if (x === y * 10 || y === x * 10) return 'Il y a un zéro en trop ou oublié.';
+    if (y >= 10 && e === 1) return 'Presque ! Tu t’es trompé de 1.';
+    if (y >= 20 && (e === 10 || e === 100)) return `Presque ! Tu t’es trompé de ${e} : attention à la retenue.`;
+    if (y >= 20 && e <= y * 0.1) return 'Tu n’étais pas loin. Refais le calcul pas à pas.';
+    return null;
+  }
+  if (sansAccent(r) === sansAccent(bonne)) return 'Il y a une erreur d’accent.';
+  if (r.replace(/[\s'-]/g, '') === bonne.replace(/[\s'-]/g, '')) return 'Regarde bien les espaces, les tirets et les apostrophes.';
+  const d = distance(r, bonne);
+  if (bonne.length < 3 || d > Math.max(1, Math.floor(bonne.length * 0.35))) return null;
+  let k = 0; while (k < r.length && r[k] === bonne[k]) k++;
+  if (!bonne.includes(' ') && k >= 3 && k >= bonne.length / 2) return 'Le début est juste. Regarde bien la fin du mot.';
+  if (d === 1) return r.length < bonne.length ? 'Il manque une lettre.' : r.length > bonne.length ? 'Il y a une lettre en trop.' : 'Une seule lettre est fausse.';
+  return 'Tu n’étais pas loin. Regarde les lettres en couleur.';
+}
+
+function encourager() {
+  const reste = donnees.reglages.bonnesReponses - bonnes, bravo = parmi(['Bravo !', 'Super !', 'Bien joué !', 'Exact !', 'Parfait !']);
+  if (reste === 0) return 'Gagné !';
+  if (reste === 1) return bravo + ' Plus qu’une et tu joues !';
+  if (reste === bonnes) return bravo + ' Tu es déjà à la moitié.';
+  return bravo;
+}
+
+function corriger(r) {
+  const bonne = exo.r[0];
+  if (exo.choix) ligne('faux', 'Pas tout à fait. La bonne réponse : ' + bonne);
+  else {
+    // On compare avec la réponse acceptée la plus proche de la sienne.
+    const attendues = exo.r.map(x => chiffres(propre(x)));
+    const proche = attendues.reduce((m, x) => distance(r, x) < distance(r, m) ? x : m);
+    const aide = indice(r, proche);
+    if (aide) {
+      const [ia, ib] = communes(r, proche);
+      ligne('presque', aide);
+      comparer('Ta réponse : ', r, ia, 'enTrop');
+      comparer('Il fallait : ', proche, ib, 'manque');
+    } else ligne('faux', 'Pas tout à fait. La bonne réponse : ' + bonne);
+  }
+  if (exo.aide) ligne('', exo.aide);
+  ligne('', 'Pas grave, tu gardes tes points.');
+}
 
 function valider() {
+  if (etat === 'attente') return;
+  if (etat === 'lecture') { etat = 'saisie'; return afficher(); }
   if (etat === 'suite') return bonnes >= donnees.reglages.bonnesReponses ? gagner() : nouvelle();
   if (!saisie.trim()) return;
   let r = chiffres(propre(saisie));
@@ -86,24 +236,25 @@ function valider() {
   const attendues = exo.r.map(x => chiffres(propre(x)));
   $('retour').innerHTML = '';
   if (attendues.includes(r)) {
-    bonnes++; noter(true); etat = 'suite'; ligne('bon', 'Bonne réponse !');
-  } else if (!essaiAccent && attendues.some(x => sansAccent(x) === sansAccent(r))) {
+    bonnes++; fautes = 0; noter(true); etat = 'suite'; ligne('bon', encourager());
+  } else if (!exo.choix && !essaiAccent && attendues.some(x => sansAccent(x) === sansAccent(r))) {
     essaiAccent = true; ligne('presque', 'Presque ! Regarde bien les accents.'); return;
   } else {
-    noter(false); etat = 'suite';
-    ligne('faux', 'Ce n’est pas ça. La bonne réponse : ' + exo.r[0]);
-    if (exo.aide) ligne('', exo.aide);
+    fautes++; noter(false); corriger(r); patienter(fautes >= 3 ? ATTENTE_LONGUE : ATTENTE); return;
   }
   afficher();
 }
 
-function noter(juste) {
-  const m = exo.matiere;
-  if (!(m in serie)) return;
-  serie[m] = juste ? Math.max(serie[m], 0) + 1 : Math.min(serie[m], 0) - 1;
-  if (serie[m] >= 5 && niveau[m] < 3) { niveau[m]++; serie[m] = 0; }
-  if (serie[m] <= -2 && niveau[m] > 1) { niveau[m]--; serie[m] = 0; }
-  memoire.ecrire('niveau', niveau);
+// Après une erreur, on laisse le temps de lire la correction.
+function patienter(secondes) {
+  etat = 'attente'; afficher();
+  $('retour').scrollIntoView({ block: 'nearest' });
+  const v = $('valider'); let reste = secondes;
+  const tic = () => {
+    if (reste <= 0) { etat = 'suite'; v.disabled = false; v.textContent = 'Autre question'; return; }
+    v.disabled = true; v.textContent = `Lis la correction… ${reste--}`; setTimeout(tic, 1000);
+  };
+  tic();
 }
 
 function gagner() {
@@ -128,8 +279,17 @@ const effacer = () => { if (etat === 'saisie') { saisie = saisie.slice(0, -1); a
 
 function clavier() {
   const f = $('clavier'); f.innerHTML = '';
-  if (etat === 'saisie') {
-    const nombre = exo.r.every(x => /^[\d\s.,]+$/.test(x));
+  if (exo.choix) {
+    f.className = 'qcm';
+    exo.choix.forEach(c => {
+      const b = document.createElement('button'); b.className = 'choix'; b.textContent = c;
+      if (etat === 'saisie') b.onclick = () => { saisie = c; valider(); };
+      else { b.disabled = true; if (c === exo.r[0]) b.classList.add('juste'); else if (c === saisie) b.classList.add('erreur'); }
+      f.append(b);
+    });
+    if (etat === 'saisie') return;
+  } else if (etat === 'saisie') {
+    const nombre = exo.r.every(x => /^[\d\s.,h]+$/.test(x)), heure = nombre && exo.r[0].includes('h');
     f.className = nombre ? 'num' : '';
     const rangs = nombre ? ['123', '456', '789'] : LETTRES;
     rangs.forEach((r, i) => {
@@ -139,18 +299,38 @@ function clavier() {
       f.append(d);
     });
     const bas = document.createElement('div'); bas.className = 'rang';
-    if (nombre) bas.append(touche(',', ecrire(',')), touche('0', ecrire('0')), touche('⌫', effacer));
+    if (nombre) bas.append(heure ? touche('h', ecrire('h')) : touche(',', ecrire(',')), touche('0', ecrire('0')), touche('⌫', effacer));
     else bas.append(touche('-', ecrire('-')), touche('espace', ecrire(' '), 'espace'));
     f.append(bas);
   }
   const v = document.createElement('button');
   v.className = 'principal'; v.id = 'valider'; v.onclick = valider;
-  v.textContent = etat === 'saisie' ? 'Valider' : 'Continuer';
+  v.textContent = etat === 'saisie' ? 'Valider' : etat === 'lecture' ? 'C’est retenu, je cache' : 'Continuer';
   f.append(v);
 }
 
+// Les dessins : une horloge { horloge: [heures, minutes] } ou un polygone { polygone: nombre de côtés }.
+function dessin() {
+  const pos = (angle, r) => { const a = (angle - 90) * Math.PI / 180; return [(50 + r * Math.cos(a)).toFixed(1), (50 + r * Math.sin(a)).toFixed(1)]; };
+  let s = '';
+  if (exo.horloge) {
+    const [h, m] = exo.horloge;
+    const aiguille = (angle, r, l, c) => { const [x, y] = pos(angle, r); return `<line x1="50" y1="50" x2="${x}" y2="${y}" stroke="${c}" stroke-width="${l}" stroke-linecap="round"/>`; };
+    s = '<circle cx="50" cy="50" r="48" fill="#fff" stroke="#1d2939" stroke-width="2"/>';
+    for (let i = 0; i < 60; i++) { const [a, b] = pos(i * 6, 47), [c, d] = pos(i * 6, i % 5 ? 45 : 43); s += `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="#1d2939" stroke-width="${i % 5 ? 0.5 : 1.2}"/>`; }
+    for (let i = 1; i <= 12; i++) { const [x, y] = pos(i * 30, 36.5); s += `<text x="${x}" y="${y}" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#1d2939">${i}</text>`; }
+    s += aiguille((h % 12) * 30 + m / 2, 21, 4, '#1d2939') + aiguille(m * 6, 31, 2.4, '#1f5fbf') + '<circle cx="50" cy="50" r="3" fill="#1d2939"/>';
+  } else if (exo.polygone) {
+    const n = exo.polygone, rayon = [46, 38, 44, 41];
+    const points = Array.from({ length: n }, (_, i) => pos(i * 360 / n + 14, rayon[i % 4]).join()).join(' ');
+    s = `<polygon points="${points}" fill="#dfe6f1" stroke="#1f5fbf" stroke-width="2.5" stroke-linejoin="round"/>`;
+  }
+  $('dessin').hidden = !s;
+  $('dessin').innerHTML = s && `<svg viewBox="0 0 100 100" aria-hidden="true">${s}</svg>`;
+}
+
 function afficherReponse() {
-  const r = $('reponse'); r.innerHTML = '';
+  const r = $('reponse'); r.innerHTML = ''; r.hidden = !!exo.choix || etat === 'lecture';
   if (exo.avant) { const s = document.createElement('span'); s.className = 'avant'; s.textContent = exo.avant; r.append(s); }
   const t = document.createElement('span'); t.style.whiteSpace = 'pre-wrap'; t.textContent = saisie; r.append(t);
   if (etat === 'saisie') { const c = document.createElement('span'); c.className = 'curseur'; r.append(c); }
@@ -158,11 +338,14 @@ function afficherReponse() {
 }
 
 function afficher() {
+  document.querySelector('main').scrollTop = 0;
   const but = donnees.reglages.bonnesReponses;
-  $('points').innerHTML = Array.from({ length: but }, (_, i) => `<i class="${i < bonnes ? 'ok' : ''}"></i>`).join('');
+  $('points').innerHTML = Array.from({ length: but }, (_, i) => `<i class="${i < bonnes ? 'ok' : ''}"></i>`).join('') + `<b>${donnees.reglages.minutes} min de jeu</b>`;
   const reste = but - bonnes;
-  $('compte').textContent = reste > 0 ? `Encore ${reste} bonne${reste > 1 ? 's' : ''} réponse${reste > 1 ? 's' : ''}` : 'C’est fini !';
-  $('matiere').textContent = exo.titre; $('question').textContent = exo.q;
+  $('compte').textContent = reste > 0 ? `Encore ${reste} bonne${reste > 1 ? 's' : ''} réponse${reste > 1 ? 's' : ''} et tu joues` : 'C’est gagné !';
+  $('matiere').textContent = exo.titre; $('question').textContent = etat === 'lecture' ? 'Regarde bien, puis cache et écris de mémoire :' : exo.q;
+  $('modele').hidden = etat !== 'lecture'; $('modele').textContent = etat === 'lecture' ? exo.memoriser : '';
+  dessin();
   clavier(); afficherReponse();
 }
 
@@ -178,20 +361,26 @@ addEventListener('keydown', e => {
 const valable = d => d && d.reglages && d.reglages.bonnesReponses > 0 && d.reglages.minutes > 0
   && Array.isArray(d.devoirs) && Array.isArray(d.problemes) && Array.isArray(d.conjugaison) && d.conjugaison.length > 0;
 
-async function charger() {
-  const local = location.protocol === 'file:';
+async function telecharger() {
   try {
     const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
-    const r = await fetch((local ? SITE : 'exercices.json') + '?t=' + Date.now(), { signal: c.signal, cache: 'no-store' });
+    const r = await fetch((location.protocol === 'file:' ? SITE : 'exercices.json') + '?t=' + Date.now(), { signal: c.signal, cache: 'no-store' });
     const d = await r.json(); clearTimeout(t);
     if (r.ok && valable(d)) { memoire.ecrire('donnees', d); return d; }
-  } catch (e) { /* pas de réseau : on prend la dernière copie */ }
+  } catch (e) { /* pas de réseau */ }
+  return null;
+}
+async function charger() {
+  const d = await telecharger();
+  if (d) return d;
   const copie = memoire.lire('donnees', null);
-  // Sans réseau ni copie : du calcul seulement, la page ne reste jamais vide.
+  // Sans réseau : la dernière copie. Sans copie non plus : du calcul seulement, la page ne reste jamais vide.
   return valable(copie) ? copie : { reglages: { bonnesReponses: 6, minutes: 15 }, devoirs: [], problemes: [], conjugaison: [{ niveau: 1, verbe: 'chanter', temps: 'présent', formes: ['chante', 'chantes', 'chante', 'chantons', 'chantez', 'chantent'] }] };
 }
+// Si la page reste ouverte longtemps, elle reprend les nouvelles questions du site toutes les 10 minutes.
+setInterval(async () => { const d = await telecharger(); if (d) donnees = d; }, 600000);
 
-function demarrer() { bonnes = 0; $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle(); }
+function demarrer() { bonnes = 0; fautes = 0; cran = ajuster(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle(); }
 $('refaire').onclick = demarrer;
 if (typeof tk !== 'undefined') { $('adulte').hidden = false; $('adulte').onclick = () => tasker('PN Adulte', ''); }
 charger().then(d => { donnees = d; demarrer(); });
