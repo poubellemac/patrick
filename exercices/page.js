@@ -18,6 +18,7 @@ const BASE = ['français', 'maths', 'orthographe', 'conjugaison'];
 
 let donnees = null, exo = null, saisie = '', bonnes = 0, etat = 'saisie', essaiAccent = false;
 let fautes = 0;             // erreurs de suite
+let ratees = [];            // leçons des questions ratées dans la série
 let cran = 0;               // difficulté de la série, voir ajuster()
 let programme = [];         // la matière de chacune des bonnes réponses de la série
 let vues = [];              // dernières questions, pour ne pas les reposer
@@ -56,10 +57,10 @@ function ajuster() {
 const estFacile = () => bonnes < FACILES || bonnes < donnees.reglages.bonnesReponses - cran;
 
 // ---------- Tasker ----------
-function tasker(tache, param) {
+function tasker(tache, param, param2 = '') {
   if (typeof tk === 'undefined') return false;
   // Tasker exige les 9 paramètres, même vides.
-  tk.performTask(tache, 10, String(param), '', '', false, false, '', false);
+  tk.performTask(tache, 10, String(param), String(param2), '', false, false, '', false);
   return true;
 }
 
@@ -260,7 +261,7 @@ function valider() {
   } else if (!exo.choix && !essaiAccent && attendues.some(x => sansAccent(x) === sansAccent(r))) {
     essaiAccent = true; ligne('presque', 'Presque ! Regarde bien les accents.'); return;
   } else {
-    fautes++; noter(false); corriger(r); patienter(fautes >= 3 ? ATTENTE_LONGUE : ATTENTE); return;
+    fautes++; ratees.push(exo.titre); noter(false); corriger(r); patienter(fautes >= 3 ? ATTENTE_LONGUE : ATTENTE); return;
   }
   afficher();
 }
@@ -277,11 +278,14 @@ function patienter(secondes) {
   tic();
 }
 
+// Résumé de la série pour Tasker : « bonnes/posées|leçons ratées ».
+const resume = () => `${bonnes}/${bonnes + ratees.length}|${[...new Set(ratees)].join(', ')}`;
+
 function gagner() {
   const min = donnees.reglages.minutes;
   $('exo').hidden = true; $('clavier').hidden = true; $('fin').hidden = false;
   let dansTasker = false, erreur = '';
-  try { dansTasker = tasker('PN Liberer', min); } catch (e) { erreur = String(e); }
+  try { dansTasker = tasker('PN Liberer', min, resume()); } catch (e) { erreur = String(e); }
   $('refaire').hidden = dansTasker;
   $('texteFin').textContent = erreur ? 'Le téléphone ne s’est pas débloqué. Appelle un adulte. (' + erreur + ')'
     : dansTasker ? `Tu as ${min} minutes de temps libre.`
@@ -400,7 +404,7 @@ async function charger() {
 // Si la page reste ouverte longtemps, elle reprend les nouvelles questions du site toutes les 10 minutes.
 setInterval(async () => { const d = await telecharger(); if (d) donnees = d; }, 600000);
 
-function demarrer() { bonnes = 0; fautes = 0; cran = ajuster(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle(); }
+function demarrer() { bonnes = 0; fautes = 0; ratees = []; cran = ajuster(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle(); }
 $('refaire').onclick = demarrer;
 if (typeof tk !== 'undefined') { $('adulte').hidden = false; $('adulte').onclick = () => tasker('PN Adulte', ''); }
 charger().then(d => { donnees = d; demarrer(); });
