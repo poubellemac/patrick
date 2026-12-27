@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-26 d",
-  "reglages": {"bonnesReponses": 6, "minutes": 15, "partDevoirs": 0.75, "debut": null, "joursParCran": [7, 4, 4, 4], "qcmDebut": 2, "partQcm": 0.5},
+  "version": "2026-12-27 a",
+  "reglages": {"bonnesReponses": 6, "minutes": 15, "partDevoirs": 0.75, "debut": "2027-01-01", "joursParCran": [7, 4, 4, 4], "qcmDebut": 2, "partQcm": 0.5},
   "devoirs": [
     {"titre": "Passé composé", "matiere": "conjugaison", "questions": [
       {"q": "Écris « téléphoner » au passé composé.", "r": ["as téléphoné"], "aide": "avoir au présent + téléphoné", "avant": "tu", "faux": ["avons téléphoné", "avez téléphoné", "ont téléphoné"]},
