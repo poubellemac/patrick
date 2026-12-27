@@ -23,9 +23,10 @@ Tout est dans `exercices.json`. La page va le chercher en ligne à chaque ouvert
 
 Une question : `{"q": "La moitié de 8 ?", "r": ["4"], "aide": "4 + 4 = 8", "niveau": 1}`. En option :
 - `r` : plusieurs réponses acceptées, la première est celle affichée ;
-- `niveau` : 1 = CE2 (par défaut), 2 ou 3 = CM1 ;
+- `niveau` : 1 = CE2 vraiment facile (par défaut), 2 ou 3 = plus dur ou CM1. Les 2 premières questions d'une série sont prises dans le niveau 1 : pas de grosse opération, pas de date à savoir ;
 - `faux` : 2 ou 3 mauvaises réponses. La question sort alors tantôt en QCM, tantôt à écrire (inutile si la réponse est un nombre entier) ;
 - `choix` : 2 à 5 propositions, dont la première réponse de `r`. La question sort toujours en QCM ;
+- `indice` : `true` affiche la première lettre et le nombre de lettres quand il faut écrire la réponse ;
 - `avant` : pronom affiché devant la réponse ;
 - `memoriser` : mot montré, puis caché, à écrire de mémoire ;
 - `horloge` : `[8, 45]` dessine l'heure ; `polygone` : `5` dessine une figure à 5 côtés.

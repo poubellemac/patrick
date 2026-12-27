@@ -361,6 +361,9 @@ function afficherReponse() {
   const v = $('valider'); if (v) v.disabled = etat === 'saisie' && !saisie.trim();
 }
 
+// « visage » donne « Indice : v _ _ _ _ _ (6 lettres) ».
+const aTrous = mot => `Indice : ${mot[0]}${' _'.repeat(mot.length - 1)} (${mot.length} lettres)`.replace(/ (?=_)/g, '\u00a0');
+
 function afficher() {
   document.querySelector('main').scrollTop = 0;
   const but = donnees.reglages.bonnesReponses;
@@ -368,6 +371,7 @@ function afficher() {
   const reste = but - bonnes;
   $('compte').textContent = reste > 0 ? `Encore ${reste} bonne${reste > 1 ? 's' : ''} réponse${reste > 1 ? 's' : ''} et tu joues` : 'C’est gagné !';
   $('matiere').textContent = exo.titre; $('question').textContent = etat === 'lecture' ? 'Regarde bien, puis cache et écris de mémoire :' : exo.q;
+  $('indice').hidden = !exo.indice || !!exo.choix; $('indice').textContent = exo.indice ? aTrous(exo.r[0]) : '';
   $('modele').hidden = etat !== 'lecture'; $('modele').textContent = etat === 'lecture' ? exo.memoriser : '';
   dessin();
   clavier(); afficherReponse();
