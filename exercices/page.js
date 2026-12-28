@@ -447,4 +447,4 @@ if (typeof tk !== 'undefined') {
   $('adulte').onclick = () => { fermerCode(); $('code').hidden = false; veillerCode(); };
 }
 
-charger().then(d => { donnees = d; demarrer(); });
+charger().then(d => { donnees = d; demarrer(); window.pagePrete = true; }); // chargeur.js attend ce signal
