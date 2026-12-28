@@ -19,7 +19,7 @@ if (location.protocol === 'file:' && typeof tk !== 'undefined') {
 }
 
 (() => {
-  const SITE = 'https://poubellemac.github.io/patrick/exercices/', PATIENCE = 20000;
+  const SITE = 'https://poubellemac.github.io/patrick/exercices/', PATIENCE = 200; // passages de 100 ms : le temps où la page est cachée ne compte pas
   const lire = cle => { try { return JSON.parse(localStorage.getItem(cle)); } catch (e) { return null; } };
   const ecrire = (cle, v) => { try { v === null ? localStorage.removeItem(cle) : localStorage.setItem(cle, JSON.stringify(v)); return true; } catch (e) { return false; } };
   const lancer = remplir => { const s = document.createElement('script'); remplir(s); document.body.append(s); };
@@ -33,10 +33,11 @@ if (location.protocol === 'file:' && typeof tk !== 'undefined') {
   const essais = lire('pageEssais') || 0;
   if (page && essais >= 5) { refuser(); copieLocale(); }
   else if (page && ecrire('pageEssais', essais + 1)) {
-    const debut = Date.now(), abandonner = () => { clearInterval(suivi); refuser(); location.reload(); };
+    let passages = 0;
+    const abandonner = () => { clearInterval(suivi); refuser(); location.reload(); };
     const suivi = setInterval(() => {
       if (window.pagePrete) { clearInterval(suivi); removeEventListener('error', abandonner); ecrire('pageEssais', null); }
-      else if (Date.now() - debut > PATIENCE) abandonner();
+      else if (++passages > PATIENCE) abandonner();
     }, 100);
     addEventListener('error', abandonner);
     document.querySelector('style').textContent = page.style;
