@@ -2,6 +2,22 @@
 // Sur le téléphone, la page est un fichier local. Ce chargeur prend la dernière version du site,
 // et revient à la copie du téléphone si cette version ne démarre pas.
 // Une version est téléchargée pendant l'utilisation, et sert à partir de l'ouverture suivante.
+
+// Dans la scène de Tasker, localStorage n'existe pas : la mémoire passe par des fichiers à côté de la page.
+if (location.protocol === 'file:' && typeof tk !== 'undefined') {
+  let present = false;
+  try { present = !!window.localStorage; } catch (e) { /* absent */ }
+  if (!present) {
+    const fichier = cle => 'Tasker/petit-neveu/exercices/memoire_' + cle + '.txt';
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+      // Pour un fichier absent, Tasker renvoie le texte « undefined ».
+      getItem(cle) { const v = tk.readFile(fichier(cle)); return !v || v === 'undefined' ? null : v; },
+      setItem(cle, v) { if (!tk.writeFile(fichier(cle), String(v), false)) throw new Error('écriture'); },
+      removeItem(cle) { tk.writeFile(fichier(cle), '', false); }
+    } });
+  }
+}
+
 (() => {
   const SITE = 'https://poubellemac.github.io/patrick/exercices/', PATIENCE = 20000;
   const lire = cle => { try { return JSON.parse(localStorage.getItem(cle)); } catch (e) { return null; } };

@@ -37,4 +37,5 @@ Le dépôt est public : jamais de nom d'enfant, d'école, ni de photo de devoirs
 
 Le téléphone ouvre une copie locale. `chargeur.js` y prend `index.html` et `page.js` du site, qui servent à partir de l'ouverture suivante, puis il réessaie toutes les 10 minutes.
 Si la version du site ne démarre pas (erreur, ou aucune question après 20 secondes), il la refuse et reprend la copie du téléphone.
+Dans la scène de Tasker, `localStorage` est absent : `chargeur.js` garde la mémoire dans des fichiers `memoire_*.txt`, avec `tk.readFile` et `tk.writeFile`.
 `chargeur.js` lui-même, le nom de la tâche « PN Code adulte » et Tasker ne se changent que par câble.
