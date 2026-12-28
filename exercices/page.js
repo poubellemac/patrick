@@ -415,6 +415,14 @@ $('refaire').onclick = demarrer;
 // Le code se tape ici, par-dessus la question : la page reste devant le jeu tant que Tasker n'a pas reconnu le code.
 // Seul Tasker connaît le bon code. S'il est juste, il ferme la page ; sinon elle est toujours là 2 secondes après.
 let code = '', codeEnvoye = false, minuteurCode = 0;
+// 5 codes faux en une heure : 5 minutes d'attente avant chaque nouvel essai.
+const ESSAIS_CODE = 5, PAUSE_CODE = 300000;
+const codesFaux = () => memoire.lire('codesFaux', []).filter(t => t <= Date.now() && Date.now() - t < 3600000);
+function attenteCode() {
+  const f = codesFaux();
+  return f.length < ESSAIS_CODE ? 0 : Math.max(0, Math.ceil((f[f.length - 1] + PAUSE_CODE - Date.now()) / 60000));
+}
+const messageAttente = () => { const m = attenteCode(); return m ? `Trop d’essais. Réessaie dans ${m} minute${m > 1 ? 's' : ''}.` : ''; };
 function afficherCode(message = '') {
   $('codeSaisi').textContent = '•'.repeat(code.length); $('codeMessage').textContent = message;
   $('codeValider').disabled = codeEnvoye || !code;
@@ -429,10 +437,11 @@ function toucheCode(c) {
 }
 function envoyerCode() {
   if (codeEnvoye || !code) return;
+  if (attenteCode()) { code = ''; return afficherCode(messageAttente()); }
   const essai = code; code = ''; codeEnvoye = true; afficherCode('Vérification…');
   tasker('PN Code adulte', essai);
   clearTimeout(minuteurCode);
-  minuteurCode = setTimeout(() => { codeEnvoye = false; afficherCode('Code faux'); veillerCode(); }, 2000);
+  minuteurCode = setTimeout(() => { codeEnvoye = false; memoire.ecrire('codesFaux', [...codesFaux(), Date.now()]); afficherCode(messageAttente() || 'Code faux'); veillerCode(); }, 2000);
 }
 for (const c of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']) {
   const b = document.createElement(c ? 'button' : 'span');
@@ -444,7 +453,7 @@ $('codeAnnuler').onclick = fermerCode;
 document.addEventListener('visibilitychange', () => { if (document.hidden) fermerCode(); });
 if (typeof tk !== 'undefined') {
   $('adulte').hidden = false;
-  $('adulte').onclick = () => { fermerCode(); $('code').hidden = false; veillerCode(); };
+  $('adulte').onclick = () => { fermerCode(); $('code').hidden = false; afficherCode(messageAttente()); veillerCode(); };
 }
 
 charger().then(d => { donnees = d; demarrer(); window.pagePrete = true; }); // chargeur.js attend ce signal
