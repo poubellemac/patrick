@@ -379,7 +379,7 @@ function afficher() {
 
 // Clavier d'ordinateur, pour essayer la page
 addEventListener('keydown', e => {
-  if (!exo || exo.choix && etat === 'saisie' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
+  if (!$('code').hidden || !exo || exo.choix && etat === 'saisie' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Enter') { e.preventDefault(); valider(); }
   else if (e.key === 'Backspace') effacer();
   else if (e.key.length === 1) { e.preventDefault(); ecrire(e.key)(); }
@@ -410,5 +410,41 @@ setInterval(async () => { const d = await telecharger(); if (d) donnees = d; }, 
 
 function demarrer() { bonnes = 0; fautes = 0; ratees = []; cran = ajuster(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle(); }
 $('refaire').onclick = demarrer;
-if (typeof tk !== 'undefined') { $('adulte').hidden = false; $('adulte').onclick = () => tasker('PN Adulte', ''); }
+
+// ---------- Code adulte ----------
+// Le code se tape ici, par-dessus la question : la page reste devant le jeu tant que Tasker n'a pas reconnu le code.
+// Seul Tasker connaît le bon code. S'il est juste, il ferme la page ; sinon elle est toujours là 2 secondes après.
+let code = '', codeEnvoye = false, minuteurCode = 0;
+function afficherCode(message = '') {
+  $('codeSaisi').textContent = '•'.repeat(code.length); $('codeMessage').textContent = message;
+  $('codeValider').disabled = codeEnvoye || !code;
+}
+function fermerCode() { clearTimeout(minuteurCode); code = ''; codeEnvoye = false; $('code').hidden = true; afficherCode(); }
+// Sans rien toucher pendant 30 secondes, on revient à la question.
+function veillerCode() { clearTimeout(minuteurCode); minuteurCode = setTimeout(fermerCode, 30000); }
+function toucheCode(c) {
+  if (codeEnvoye) return;
+  code = c === '⌫' ? code.slice(0, -1) : (code + c).slice(0, 12);
+  veillerCode(); afficherCode();
+}
+function envoyerCode() {
+  if (codeEnvoye || !code) return;
+  const essai = code; code = ''; codeEnvoye = true; afficherCode('Vérification…');
+  tasker('PN Code adulte', essai);
+  clearTimeout(minuteurCode);
+  minuteurCode = setTimeout(() => { codeEnvoye = false; afficherCode('Code faux'); veillerCode(); }, 2000);
+}
+for (const c of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']) {
+  const b = document.createElement(c ? 'button' : 'span');
+  if (c) { b.className = 't'; b.textContent = c; b.onclick = () => toucheCode(c); if (c === '⌫') b.setAttribute('aria-label', 'Effacer'); }
+  $('codeTouches').append(b);
+}
+$('codeValider').onclick = envoyerCode;
+$('codeAnnuler').onclick = fermerCode;
+document.addEventListener('visibilitychange', () => { if (document.hidden) fermerCode(); });
+if (typeof tk !== 'undefined') {
+  $('adulte').hidden = false;
+  $('adulte').onclick = () => { fermerCode(); $('code').hidden = false; veillerCode(); };
+}
+
 charger().then(d => { donnees = d; demarrer(); });

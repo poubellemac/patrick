@@ -46,6 +46,13 @@ button{font:inherit;color:var(--texte);border:0;cursor:pointer}
 .principal:disabled{background:#6f86a8}
 #fin{text-align:center}
 #fin h1{font-size:34px;margin:0 0 8px;color:var(--vert)}
+#code{position:fixed;inset:0;z-index:9;background:var(--fond);display:flex;flex-direction:column;justify-content:center;padding:16px 16px 40px;touch-action:manipulation}
+#code h2{font-size:24px;margin:0 0 12px;text-align:center}
+#codeSaisi{min-height:58px;max-width:320px;width:100%;margin:0 auto;border:2px solid var(--bleu);border-radius:12px;background:var(--carte);font-size:32px;letter-spacing:6px;display:flex;align-items:center;justify-content:center}
+#codeMessage{min-height:26px;margin:10px 0;text-align:center;color:var(--rouge);font-weight:600}
+#codeTouches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:320px;width:100%;margin:0 auto 20px}
+#codeTouches .t{height:58px;font-size:26px}
+#codeAnnuler{display:block;margin:12px auto 0;padding:12px 32px;background:none;font-size:18px;color:var(--doux)}
 #adulte{background:none;color:var(--doux);font-size:16px;padding:10px 32px;display:block;margin:0 auto 20px}
 [hidden]{display:none!important}
 </style>
@@ -58,6 +65,7 @@ button{font:inherit;color:var(--texte);border:0;cursor:pointer}
 </main>
 <footer id="clavier"></footer>
 <button id="adulte" hidden>Adulte</button>
+<section id="code" hidden><h2>Code adulte</h2><div id="codeSaisi"></div><p id="codeMessage" aria-live="polite"></p><div id="codeTouches"></div><button class="principal" id="codeValider">Valider</button><button id="codeAnnuler">Annuler</button></section>
 <script src="page.js"></script>
 </body>
 </html>
