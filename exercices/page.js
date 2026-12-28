@@ -56,6 +56,38 @@ function ajuster() {
 }
 const estFacile = () => bonnes < FACILES || bonnes < donnees.reglages.bonnesReponses - cran;
 
+// ---------- Historique ----------
+// Par jour : séries finies, réponses, et pour chaque notion [bonnes, posées]. Sert au SMS du soir et à voir les progrès.
+const dateIso = () => { const d = new Date(Date.now()), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+const JOURS_GARDES = 60;
+function lireHistorique() {
+  const h = memoire.lire('historique', null), jours = h && h.jours && typeof h.jours === 'object' ? h.jours : {};
+  // Les essais des adultes, faits avant « debut », disparaissent quand le vrai compte commence.
+  const debut = debutPrevu(), garder = Object.keys(jours).sort().filter(j => !debut || dateIso() < debut || j >= debut).slice(-JOURS_GARDES);
+  return { jours: Object.fromEntries(garder.map(j => [j, jours[j]])) };
+}
+function historiser(change) {
+  const h = lireHistorique(), j = dateIso();
+  const jour = h.jours[j] || { series: 0, bonnes: 0, posees: 0, notions: {} };
+  if (change) { change(jour); h.jours[j] = jour; memoire.ecrire('historique', h); }
+  preparerSms(jour);
+}
+const compter = juste => historiser(jour => {
+  jour.posees++; if (juste) jour.bonnes++;
+  for (const n of exo.notions || [exo.titre]) { const c = jour.notions[n] || (jour.notions[n] = [0, 0]); c[1]++; if (juste) c[0]++; }
+});
+// Le SMS de 23 h 05 est envoyé par Tasker, qui prend ce texte s'il porte la date du jour (1re ligne : la date, 2e : le texte).
+const pluriel = (n, mot) => `${n} ${n > 1 ? mot.replace(/(?= |$)/g, 's') : mot}`;
+function texteSms(jour) {
+  const manques = Object.entries(jour.notions).map(([n, [b, t]]) => [n, t - b]).filter(x => x[1] > 0).sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => x[0]);
+  return `Exercices du jour : ${pluriel(jour.series, 'série')}, ${pluriel(jour.bonnes, 'bonne réponse')}${jour.posees ? ' sur ' + jour.posees : ''}.`
+    + (manques.length ? ` À revoir : ${manques.join(', ')}.` : '');
+}
+function preparerSms(jour) {
+  if (typeof tk === 'undefined' || !tk.writeFile) return;
+  try { tk.writeFile('Tasker/petit-neveu/exercices/sms_du_jour.txt', `${dateIso()}\n${texteSms(jour).slice(0, 300)}`, false); } catch (e) { /* Tasker garde ses propres chiffres */ }
+}
+
 // ---------- Tasker ----------
 function tasker(tache, param, param2 = '') {
   if (typeof tk === 'undefined') return false;
@@ -70,11 +102,11 @@ const melanger = l => { const m = [...l]; for (let i = m.length - 1; i > 0; i--)
 function calcul(n) {
   let a, b;
   const type = parmi(n === 1 ? ['+', '-', '×'] : ['+', '-', '×', '÷']);
-  if (type === '+') { a = hasard(12, [0, 80, 700, 6000][n]); b = hasard(11, [0, 60, 300, 3000][n]); return { q: `${a} + ${b} = ?`, r: [String(a + b)] }; }
-  if (type === '-') { a = hasard([0, 30, 200, 2000][n], [0, 99, 900, 9000][n]); b = hasard(11, a - 5); return { q: `${a} − ${b} = ?`, r: [String(a - b)] }; }
-  if (type === '×') { a = n === 3 ? hasard(12, 49) : hasard(n === 1 ? 2 : 6, 9); b = hasard(3, 9); return { q: `${a} × ${b} = ?`, r: [String(a * b)] }; }
+  if (type === '+') { a = hasard(12, [0, 80, 700, 6000][n]); b = hasard(11, [0, 60, 300, 3000][n]); return { q: `${a} + ${b} = ?`, r: [String(a + b)], notions: ['Additions'] }; }
+  if (type === '-') { a = hasard([0, 30, 200, 2000][n], [0, 99, 900, 9000][n]); b = hasard(11, a - 5); return { q: `${a} − ${b} = ?`, r: [String(a - b)], notions: ['Soustractions'] }; }
+  if (type === '×') { a = n === 3 ? hasard(12, 49) : hasard(n === 1 ? 2 : 6, 9); b = hasard(3, 9); return { q: `${a} × ${b} = ?`, r: [String(a * b)], notions: a > 9 ? ['Multiplications'] : [...new Set([a, b])].map(x => `Table de ${x}`) }; }
   b = hasard(3, 9); a = hasard(3, n === 3 ? 25 : 9);
-  return { q: `${a * b} ÷ ${b} = ?`, r: [String(a)] };
+  return { q: `${a * b} ÷ ${b} = ?`, r: [String(a)], notions: ['Divisions'] };
 }
 
 const PRONOMS = [['je'], ['tu'], ['il', 'elle', 'on'], ['nous'], ['vous'], ['ils', 'elles']];
@@ -85,12 +117,12 @@ function conjugaison(facile) {
   const c = parmi(liste.length ? liste : donnees.conjugaison), i = hasard(0, 5), forme = c.formes[i];
   const pronom = i === 0 && /^[aeiouyéêèh]/i.test(forme) ? "j'" : parmi(PRONOMS[i]);
   const faux = melanger([...new Set(c.formes)].filter(f => f !== forme)).slice(0, 3);
-  return { q: `Conjugue « ${c.verbe} » : ${c.temps}`, avant: pronom, r: [forme], faux, aide: `${pronom}${pronom === "j'" ? '' : ' '}${forme}`, titre: 'Conjugaison' };
+  return { q: `Conjugue « ${c.verbe} » : ${c.temps}`, avant: pronom, r: [forme], faux, aide: `${pronom}${pronom === "j'" ? '' : ' '}${forme}`, titre: 'Conjugaison', notions: [`Conjugaison (${c.temps})`] };
 }
 
 function maths(facile) {
   const liste = duNiveau(donnees.problemes, facile);
-  return { ...(liste.length && Math.random() < 0.35 ? parmi(liste) : calcul(facile ? 1 : hasard(2, 3))), titre: 'Maths' };
+  return { ...(liste.length && Math.random() < 0.35 ? { ...parmi(liste), notions: ['Problèmes'] } : calcul(facile ? 1 : hasard(2, 3))), titre: 'Maths' };
 }
 
 // Trois nombres proches du bon, pour un QCM de calcul.
@@ -257,11 +289,11 @@ function valider() {
   const attendues = exo.r.map(x => chiffres(propre(x)));
   $('retour').innerHTML = '';
   if (attendues.includes(r)) {
-    bonnes++; fautes = 0; noter(true); etat = 'suite'; ligne('bon', encourager());
+    bonnes++; fautes = 0; noter(true); compter(true); etat = 'suite'; ligne('bon', encourager());
   } else if (!exo.choix && !essaiAccent && attendues.some(x => sansAccent(x) === sansAccent(r))) {
     essaiAccent = true; ligne('presque', 'Presque ! Regarde bien les accents.'); return;
   } else {
-    fautes++; ratees.push(exo.titre); noter(false); corriger(r); patienter(fautes >= 3 ? ATTENTE_LONGUE : ATTENTE); return;
+    fautes++; ratees.push(exo.titre); noter(false); compter(false); corriger(r); patienter(fautes >= 3 ? ATTENTE_LONGUE : ATTENTE); return;
   }
   afficher();
 }
@@ -283,6 +315,7 @@ const resume = () => `${bonnes}/${bonnes + ratees.length}|${[...new Set(ratees)]
 
 function gagner() {
   const min = donnees.reglages.minutes;
+  historiser(jour => { jour.series++; });
   $('exo').hidden = true; $('clavier').hidden = true; $('fin').hidden = false;
   let dansTasker = false, erreur = '';
   try { dansTasker = tasker('PN Liberer', min, resume()); } catch (e) { erreur = String(e); }
@@ -408,7 +441,7 @@ async function charger() {
 // Si la page reste ouverte longtemps, elle reprend les nouvelles questions du site toutes les 10 minutes.
 setInterval(async () => { const d = await telecharger(); if (d) donnees = d; }, 600000);
 
-function demarrer() { bonnes = 0; fautes = 0; ratees = []; cran = ajuster(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle(); }
+function demarrer() { bonnes = 0; fautes = 0; ratees = []; cran = ajuster(); historiser(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle(); }
 $('refaire').onclick = demarrer;
 
 // ---------- Code adulte ----------

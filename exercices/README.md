@@ -39,3 +39,9 @@ Le téléphone ouvre une copie locale. `chargeur.js` y prend `index.html` et `pa
 Si la version du site ne démarre pas (erreur, ou aucune question après 20 secondes), il la refuse et reprend la copie du téléphone.
 Dans la scène de Tasker, `localStorage` est absent : `chargeur.js` garde la mémoire dans des fichiers `memoire_*.txt`, avec `tk.readFile` et `tk.writeFile`.
 `chargeur.js` lui-même, le nom de la tâche « PN Code adulte » et Tasker ne se changent que par câble.
+
+## Historique et SMS du soir
+
+La page garde 60 jours d'historique (`historique` : séries, réponses, et `[bonnes, posées]` par notion). Les essais faits avant `reglages.debut` disparaissent ce jour-là.
+
+Dans Tasker, elle écrit aussi `sms_du_jour.txt` : la date (AAAA-MM-JJ) sur la 1re ligne, le texte des chiffres du jour sur la 2e. Tasker envoie ce texte à 23 h 05 et y ajoute ses propres phrases. Pour changer le texte du SMS, il suffit donc de changer `texteSms` dans `page.js` : 300 caractères au plus, avec le mot « Exercices ».
