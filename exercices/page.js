@@ -370,7 +370,7 @@ function afficher() {
   $('points').innerHTML = Array.from({ length: but }, (_, i) => `<i class="${i < bonnes ? 'ok' : ''}"></i>`).join('') + `<b>${donnees.reglages.minutes} min de jeu</b>`;
   const reste = but - bonnes;
   $('compte').textContent = reste > 0 ? `Encore ${reste} bonne${reste > 1 ? 's' : ''} réponse${reste > 1 ? 's' : ''} et tu joues` : 'C’est gagné !';
-  $('matiere').textContent = exo.titre; $('question').textContent = etat === 'lecture' ? 'Regarde bien, puis cache et écris de mémoire :' : exo.q;
+  $('matiere').textContent = exo.titre; $('question').textContent = etat === 'lecture' ? 'Regarde bien, puis cache et écris de mémoire :' : exo.q.replace(/(\p{L})-(?=\p{L})/gu, '$1\u2011'); // « bout-elle » ne se coupe pas en fin de ligne
   $('indice').hidden = !exo.indice || !!exo.choix; $('indice').textContent = exo.indice ? aTrous(exo.r[0]) : '';
   $('modele').hidden = etat !== 'lecture'; $('modele').textContent = etat === 'lecture' ? exo.memoriser : '';
   dessin();
