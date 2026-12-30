@@ -15,7 +15,7 @@ Dans `reglages` : `debut` est la date de départ (`"2027-01-02"`). Tant qu'il va
 ## Questions de réflexion
 
 `reflexions` contient de petites histoires sans bonne ni mauvaise réponse : `{"q": "…", "choix": ["…", "…", "…"], "aide": "…"}`. Toute réponse compte comme bonne, puis la page affiche `aide`. Elles sortent en 2e question de la 2e série du jour, `reflexionsParSemaine` jours par semaine au plus (0 pour arrêter), un jour sur deux si possible, dans l'ordre de la liste, puis on recommence.
-Elles ne comptent ni dans la difficulté, ni dans l'historique, ni dans le SMS, et le choix n'est pas enregistré.
+Elles ne comptent ni dans la difficulté, ni dans l'historique. La réponse choisie est gardée 60 jours, sur le téléphone seulement (`memoire_exo_reflexions.txt`). Le SMS du soir n'en parle pas.
 
 ## Changer les exercices
 
