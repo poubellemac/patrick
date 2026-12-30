@@ -12,6 +12,11 @@ La difficulté monte doucement : 6 questions de CE2 pendant les 7 premiers jours
 
 Dans `reglages` : `debut` est la date de départ (`"2027-01-02"`). Tant qu'il vaut `null`, rien n'est compté. **Changer cette date remet la progression à zéro.** `joursParCran` règle les délais. Un jour sans exercice ne compte pas.
 
+## Questions de réflexion
+
+`reflexions` contient de petites histoires sans bonne ni mauvaise réponse : `{"q": "…", "choix": ["…", "…", "…"], "aide": "…"}`. Toute réponse compte comme bonne, puis la page affiche `aide`. Elles sortent en 2e question de la 2e série du jour, `reflexionsParSemaine` jours par semaine au plus (0 pour arrêter), un jour sur deux si possible, dans l'ordre de la liste, puis on recommence.
+Elles ne comptent ni dans la difficulté, ni dans l'historique, ni dans le SMS, et le choix n'est pas enregistré.
+
 ## Changer les exercices
 
 Tout est dans `exercices.json`. La page va le chercher en ligne à chaque ouverture, puis toutes les 10 minutes : rien à changer sur le téléphone. Sans réseau, elle garde la dernière copie.

@@ -58,7 +58,7 @@ const estFacile = () => bonnes < FACILES || bonnes < donnees.reglages.bonnesRepo
 
 // ---------- Historique ----------
 // Par jour : séries finies, réponses, et pour chaque notion [bonnes, posées]. Sert au SMS du soir et à voir les progrès.
-const dateIso = () => { const d = new Date(Date.now()), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+const dateIso = (d = new Date(Date.now())) => { const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 const JOURS_GARDES = 60;
 function lireHistorique() {
   const h = memoire.lire('historique', null), jours = h && h.jours && typeof h.jours === 'object' ? h.jours : {};
@@ -177,8 +177,38 @@ function tirer() {
   return e.choix || (qcm && possibleEnQcm(e)) ? mettreEnQcm(e) : e;
 }
 
+// ---------- Questions de réflexion ----------
+// Sans bonne ni mauvaise réponse : toutes comptent, et le choix n'est gardé nulle part.
+// Posée en 2e question de la 2e série du jour, au plus « reflexionsParSemaine » jours par semaine (du lundi au dimanche),
+// un jour sur deux si possible. On garde la date et la question, pour ne pas la reposer avant d'avoir fait le tour.
+const jourMoins = n => { const d = new Date(Date.now()); d.setDate(d.getDate() - n); return dateIso(d); };
+function lireReflexions() {
+  const l = memoire.lire('reflexions', []), debut = debutPrevu();
+  // Comme pour l'historique, les essais des adultes sont oubliés quand le vrai compte commence.
+  return Array.isArray(l) ? l.filter(x => x && x.j && (!debut || dateIso() < debut || x.j >= debut)) : [];
+}
+function reflexion() {
+  const liste = donnees.reflexions || [], parSemaine = donnees.reglages.reflexionsParSemaine || 0;
+  const jour = lireHistorique().jours[dateIso()];
+  if (!liste.length || bonnes !== 1 || !jour || jour.series !== 1) return null;
+  const faites = lireReflexions(), rang = (new Date(Date.now()).getDay() + 6) % 7;   // lundi = 0
+  const reste = parSemaine - faites.filter(x => x.j >= jourMoins(rang)).length;
+  if (reste <= 0 || faites.some(x => x.j === dateIso())) return null;
+  if (faites.some(x => x.j === jourMoins(1)) && 7 - rang > reste) return null;       // il reste assez de jours : on attend demain
+  const derniere = q => faites.map(x => x.q).lastIndexOf(q.q);                       // -1 : jamais posée
+  const q = liste.reduce((m, x) => derniere(x) < derniere(m) ? x : m);
+  return { ...q, r: [], choix: melanger(q.choix), libre: true, titre: 'À toi de réfléchir, sans note' };
+}
+function repondreLibrement() {
+  bonnes++; fautes = 0;
+  memoire.ecrire('reflexions', [...lireReflexions(), { j: dateIso(), q: exo.q }].slice(-100));
+  $('retour').innerHTML = ''; ligne('bon', 'Merci pour ta réponse.'); ligne('', exo.aide);
+  patienter(ATTENTE, 'Lis la suite…', 'Continuer');
+}
+
 function nouvelle() {
-  for (let essai = 0; essai < 30; essai++) {
+  exo = reflexion();
+  for (let essai = 0; !(exo && exo.libre) && essai < 30; essai++) {
     exo = tirer();
     if (!vues.includes(cle(exo))) break;
   }
@@ -283,6 +313,7 @@ function valider() {
   if (etat === 'lecture') { etat = 'saisie'; return afficher(); }
   if (etat === 'suite') return bonnes >= donnees.reglages.bonnesReponses ? gagner() : nouvelle();
   if (!saisie.trim()) return;
+  if (exo.libre) return repondreLibrement();
   let r = chiffres(propre(saisie));
   // « il chante » vaut « chante » : le pronom est déjà affiché.
   if (exo.avant && r.startsWith(exo.avant)) r = r.slice(exo.avant.length).trim();
@@ -299,13 +330,13 @@ function valider() {
 }
 
 // Après une erreur, on laisse le temps de lire la correction.
-function patienter(secondes) {
+function patienter(secondes, attente = 'Lis la correction…', suite = 'Autre question') {
   etat = 'attente'; afficher();
   $('retour').scrollIntoView({ block: 'nearest' });
   const v = $('valider'); let reste = secondes;
   const tic = () => {
-    if (reste <= 0) { etat = 'suite'; v.disabled = false; v.textContent = 'Autre question'; return; }
-    v.disabled = true; v.textContent = `Lis la correction… ${reste--}`; setTimeout(tic, 1000);
+    if (reste <= 0) { etat = 'suite'; v.disabled = false; v.textContent = suite; return; }
+    v.disabled = true; v.textContent = `${attente} ${reste--}`; setTimeout(tic, 1000);
   };
   tic();
 }
@@ -341,7 +372,7 @@ function clavier() {
     exo.choix.forEach(c => {
       const b = document.createElement('button'); b.className = 'choix'; b.textContent = c;
       if (etat === 'saisie') b.onclick = () => { saisie = c; valider(); };
-      else { b.disabled = true; if (c === exo.r[0]) b.classList.add('juste'); else if (c === saisie) b.classList.add('erreur'); }
+      else { b.disabled = true; if (exo.libre) { if (c === saisie) b.classList.add('choisi'); } else if (c === exo.r[0]) b.classList.add('juste'); else if (c === saisie) b.classList.add('erreur'); }
       f.append(b);
     });
     if (etat === 'saisie') return;
