@@ -178,14 +178,14 @@ function tirer() {
 }
 
 // ---------- Questions de réflexion ----------
-// Sans bonne ni mauvaise réponse : toutes comptent, et le choix n'est gardé nulle part.
+// Sans bonne ni mauvaise réponse : toutes comptent. La réponse choisie reste sur le téléphone, 60 jours (memoire_exo_reflexions.txt).
 // Posée en 2e question de la 2e série du jour, au plus « reflexionsParSemaine » jours par semaine (du lundi au dimanche),
 // un jour sur deux si possible. On garde la date et la question, pour ne pas la reposer avant d'avoir fait le tour.
 const jourMoins = n => { const d = new Date(Date.now()); d.setDate(d.getDate() - n); return dateIso(d); };
 function lireReflexions() {
   const l = memoire.lire('reflexions', []), debut = debutPrevu();
   // Comme pour l'historique, les essais des adultes sont oubliés quand le vrai compte commence.
-  return Array.isArray(l) ? l.filter(x => x && x.j && (!debut || dateIso() < debut || x.j >= debut)) : [];
+  return Array.isArray(l) ? l.filter(x => x && x.j > jourMoins(JOURS_GARDES) && (!debut || dateIso() < debut || x.j >= debut)) : [];
 }
 function reflexion() {
   const liste = donnees.reflexions || [], parSemaine = donnees.reglages.reflexionsParSemaine || 0;
@@ -201,7 +201,7 @@ function reflexion() {
 }
 function repondreLibrement() {
   bonnes++; fautes = 0;
-  memoire.ecrire('reflexions', [...lireReflexions(), { j: dateIso(), q: exo.q }].slice(-100));
+  memoire.ecrire('reflexions', [...lireReflexions(), { j: dateIso(), q: exo.q, choix: saisie }]);
   $('retour').innerHTML = ''; ligne('bon', 'Merci pour ta réponse.'); ligne('', exo.aide);
   patienter(ATTENTE, 'Lis la suite…', 'Continuer');
 }
