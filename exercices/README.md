@@ -10,12 +10,14 @@ Une série = 6 bonnes réponses, en alternant français, maths, orthographe et c
 
 La difficulté monte doucement : 6 questions de CE2 pendant les 7 premiers jours de jeu, puis la 6e passe au CM1, puis une de plus tous les 4 jours de jeu, jusqu'à 2 de CE2 et 4 de CM1. Les 2 premières restent toujours faciles. On ne monte que si 8 réponses sur 10 sont justes ; on redescend d'un cran si moins de la moitié des 10 dernières le sont.
 
-Dans `reglages` : `debut` est la date de départ (`"2027-01-02"`). Tant qu'il vaut `null`, rien n'est compté. **Changer cette date remet la progression à zéro.** `joursParCran` règle les délais. Un jour sans exercice ne compte pas.
+Dans `reglages` : `debut` est la date de départ (`"2026-12-30"`). Tant qu'il vaut `null`, rien n'est compté. **Changer cette date remet la difficulté à zéro.** Les jours déjà joués depuis la nouvelle date restent comptés. `joursParCran` règle les délais. Un jour sans exercice ne compte pas.
 
 ## Questions de réflexion
 
 `reflexions` contient de petites histoires sans bonne ni mauvaise réponse : `{"q": "…", "choix": ["…", "…", "…"], "aide": "…"}`. Toute réponse compte comme bonne, puis la page affiche `aide`. Elles sortent en 2e question de la 2e série du jour, `reflexionsParSemaine` jours par semaine au plus (0 pour arrêter), un jour sur deux si possible, dans l'ordre de la liste, puis on recommence.
 Elles ne comptent ni dans la difficulté, ni dans l'historique. La réponse choisie est gardée 60 jours, sur le téléphone seulement (`memoire_exo_reflexions.txt`). Le SMS du soir n'en parle pas.
+
+Dans une question à choix, on touche une réponse, on peut en changer, puis on touche « Valider ».
 
 ## Changer les exercices
 

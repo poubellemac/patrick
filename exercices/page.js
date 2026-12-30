@@ -32,7 +32,11 @@ const jourLocal = () => { const d = new Date(Date.now()); return [d.getFullYear(
 const debutPrevu = () => donnees.reglages.debut || null;
 function lireProgres() {
   const p = memoire.lire('progres', null), d = debutPrevu();
-  return p && p.debut === d && Array.isArray(p.jours) ? p : { debut: d, cran: 0, jours: [], notes: [] };
+  const q = p && p.debut === d && Array.isArray(p.jours) ? p : { debut: d, cran: 0, jours: [], notes: [] };
+  // Tant que le cran n'a jamais bougé, les jours déjà joués depuis « debut » comptent, même si cette date a été avancée après coup.
+  if (!d || q.change || dateIso() < d) return q;
+  const joues = Object.keys(lireHistorique().jours).filter(j => j >= d).map(j => j.replace(/-0/g, '-'));
+  return { ...q, jours: [...new Set([...joues, ...q.jours])] };
 }
 function noter(juste) {
   if (!debutPrevu() || Date.now() < Date.parse(debutPrevu())) return;
@@ -51,7 +55,7 @@ function ajuster() {
   let cran = p.cran;
   if (cran > 0 && n >= 10 && reussite(p.notes.slice(-10)) < 0.5) cran--;
   else if (jours && n >= 12 && reussite(p.notes) >= 0.8 && joues >= jours) cran++;
-  if (cran !== p.cran) memoire.ecrire('progres', { ...p, cran, jours: [], notes: [] });
+  if (cran !== p.cran) memoire.ecrire('progres', { ...p, cran, jours: [], notes: [], change: true });
   return cran;
 }
 const estFacile = () => bonnes < FACILES || bonnes < donnees.reglages.bonnesReponses - cran;
@@ -371,11 +375,12 @@ function clavier() {
     f.className = 'qcm';
     exo.choix.forEach(c => {
       const b = document.createElement('button'); b.className = 'choix'; b.textContent = c;
-      if (etat === 'saisie') b.onclick = () => { saisie = c; valider(); };
+      if (etat === 'saisie') b.onclick = () => {   // on peut changer d'avis tant qu'on n'a pas touché « Valider »
+        saisie = c; f.querySelectorAll('.choix').forEach(x => x.classList.toggle('choisi', x === b)); afficherReponse();
+      };
       else { b.disabled = true; if (exo.libre) { if (c === saisie) b.classList.add('choisi'); } else if (c === exo.r[0]) b.classList.add('juste'); else if (c === saisie) b.classList.add('erreur'); }
       f.append(b);
     });
-    if (etat === 'saisie') return;
   } else if (etat === 'saisie') {
     const nombre = exo.r.every(x => /^[\d\s.,h]+$/.test(x)), heure = nombre && exo.r[0].includes('h');
     f.className = nombre ? 'num' : '';
@@ -443,7 +448,7 @@ function afficher() {
 
 // Clavier d'ordinateur, pour essayer la page
 addEventListener('keydown', e => {
-  if (!$('code').hidden || !exo || exo.choix && etat === 'saisie' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
+  if (!$('code').hidden || !exo || exo.choix && etat === 'saisie' && e.key !== 'Enter' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Enter') { e.preventDefault(); valider(); }
   else if (e.key === 'Backspace') effacer();
   else if (e.key.length === 1) { e.preventDefault(); ecrire(e.key)(); }

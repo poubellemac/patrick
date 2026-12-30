@@ -1,6 +1,6 @@
 {
-  "version": "2026-12-30 b",
-  "reglages": {"bonnesReponses": 6, "minutes": 15, "partDevoirs": 0.75, "debut": "2027-01-01", "joursParCran": [7, 4, 4, 4], "qcmDebut": 2, "partQcm": 0.5, "reflexionsParSemaine": 3},
+  "version": "2026-12-30 c",
+  "reglages": {"bonnesReponses": 6, "minutes": 15, "partDevoirs": 0.75, "debut": "2026-12-30", "joursParCran": [7, 4, 4, 4], "qcmDebut": 2, "partQcm": 0.5, "reflexionsParSemaine": 3},
   "reflexions": [
     {"q": "Alain a cassé un verre. Tout le monde le sait, mais il dit que ce n’est pas lui. Que ressentent ses parents ?", "choix": ["Ils sont tristes", "Ils sont déçus", "Ils sont fiers", "Ils sont contents"], "aide": "Un verre, ça se remplace ; ce qui leur fait de la peine, c’est le mensonge."},
     {"q": "Jules dit à midi : « Oui, j’ai cassé la lampe. » Le soir, il dit : « Ce n’est pas moi ! » Que ressentent ses parents ?", "choix": ["Ils sont perdus", "Ils sont déçus", "Ils sont contents", "Ils sont inquiets"], "aide": "À midi il avait été courageux ; le soir, ses parents ne savent plus quand le croire."},
