@@ -58,7 +58,11 @@ function ajuster() {
   if (cran !== p.cran) memoire.ecrire('progres', { ...p, cran, jours: [], notes: [], change: true });
   return cran;
 }
-const estFacile = () => bonnes < FACILES || bonnes < donnees.reglages.bonnesReponses - cran;
+// « cm1Minimum » : nombre de questions CM1 à la fin de la série dès le premier jour, même au cran 0.
+const estFacile = () => bonnes < FACILES || bonnes < donnees.reglages.bonnesReponses - Math.max(cran, donnees.reglages.cm1Minimum || 0);
+// La dernière question, si elle est de niveau CM1, est posée une fois à choix, une fois à écrire.
+const derniereCm1 = () => bonnes === donnees.reglages.bonnesReponses - 1 && !estFacile();
+const derniereEnQcm = () => memoire.lire('derniereEnQcm', true) !== false;
 
 // ---------- Historique ----------
 // Par jour : séries finies, réponses, et pour chaque notion [bonnes, posées]. Sert au SMS du soir et à voir les progrès.
@@ -80,6 +84,11 @@ const compter = juste => historiser(jour => {
   jour.posees++; if (juste) jour.bonnes++;
   for (const n of exo.notions || [exo.titre]) { const c = jour.notions[n] || (jour.notions[n] = [0, 0]); c[1]++; if (juste) c[0]++; }
 });
+// Le temps libre diminue au fil des séries de la journée, puis reste à la dernière valeur de la liste. Il repart à zéro chaque jour.
+function minutesLibres() {
+  const { minutes, minutesParSerie: l } = donnees.reglages, jour = lireHistorique().jours[dateIso()];
+  return Array.isArray(l) && l.length ? l[Math.min(jour ? jour.series : 0, l.length - 1)] : minutes;
+}
 // Le SMS de 23 h 05 est envoyé par Tasker, qui prend ce texte s'il porte la date du jour (1re ligne : la date, 2e : le texte).
 const pluriel = (n, mot) => `${n} ${n > 1 ? mot.replace(/(?= |$)/g, 's') : mot}`;
 function texteSms(jour) {
@@ -171,8 +180,10 @@ function programmer() {
 
 function tirer() {
   const { partDevoirs = 0.75, qcmDebut = 2, partQcm = 0.5 } = donnees.reglages;
-  const facile = estFacile(), matiere = programme[bonnes];
-  const qcm = bonnes < qcmDebut || Math.random() < partQcm;
+  const facile = estFacile(), derniere = derniereCm1();
+  const qcm = derniere ? derniereEnQcm() : bonnes < qcmDebut || Math.random() < partQcm;
+  // Les questions « monde » n'existent qu'à choix.
+  const matiere = derniere && !qcm && programme[bonnes] === 'monde' ? parmi(BASE.filter(m => m !== programme[bonnes - 1])) : programme[bonnes];
   const auHasard = () => matiere === 'conjugaison' ? conjugaison(facile) : maths(facile);
   let e = null;
   if (!['maths', 'conjugaison'].includes(matiere) || Math.random() < partDevoirs)
@@ -214,7 +225,7 @@ function nouvelle() {
   exo = reflexion();
   for (let essai = 0; !(exo && exo.libre) && essai < 30; essai++) {
     exo = tirer();
-    if (!vues.includes(cle(exo))) break;
+    if (!vues.includes(cle(exo)) && (!derniereCm1() || !!exo.choix === derniereEnQcm())) break;
   }
   vues = [...vues, cle(exo)].slice(-60);
   saisie = ''; etat = exo.memoriser ? 'lecture' : 'saisie'; essaiAccent = false;
@@ -319,15 +330,18 @@ function valider() {
   if (!saisie.trim()) return;
   if (exo.libre) return repondreLibrement();
   let r = chiffres(propre(saisie));
+  const derniere = derniereCm1();
   // « il chante » vaut « chante » : le pronom est déjà affiché.
   if (exo.avant && r.startsWith(exo.avant)) r = r.slice(exo.avant.length).trim();
   const attendues = exo.r.map(x => chiffres(propre(x)));
   $('retour').innerHTML = '';
   if (attendues.includes(r)) {
+    if (derniere) memoire.ecrire('derniereEnQcm', !exo.choix);
     bonnes++; fautes = 0; noter(true); compter(true); etat = 'suite'; ligne('bon', encourager());
   } else if (!exo.choix && !essaiAccent && attendues.some(x => sansAccent(x) === sansAccent(r))) {
     essaiAccent = true; ligne('presque', 'Presque ! Regarde bien les accents.'); return;
   } else {
+    if (derniere) memoire.ecrire('derniereEnQcm', !exo.choix);
     fautes++; ratees.push(exo.titre); noter(false); compter(false); corriger(r); patienter(fautes >= 3 ? ATTENTE_LONGUE : ATTENTE); return;
   }
   afficher();
@@ -349,7 +363,7 @@ function patienter(secondes, attente = 'Lis la correction…', suite = 'Autre qu
 const resume = () => `${bonnes}/${bonnes + ratees.length}|${[...new Set(ratees)].join(', ')}`;
 
 function gagner() {
-  const min = donnees.reglages.minutes;
+  const min = minutesLibres();   // avant de compter cette série
   historiser(jour => { jour.series++; });
   $('exo').hidden = true; $('clavier').hidden = true; $('fin').hidden = false;
   let dansTasker = false, erreur = '';
@@ -436,7 +450,7 @@ const aTrous = mot => `Indice : ${mot[0]}${' _'.repeat(mot.length - 1)} (${mot.l
 function afficher() {
   document.querySelector('main').scrollTop = 0;
   const but = donnees.reglages.bonnesReponses;
-  $('points').innerHTML = Array.from({ length: but }, (_, i) => `<i class="${i < bonnes ? 'ok' : ''}"></i>`).join('') + `<b>${donnees.reglages.minutes} min de jeu</b>`;
+  $('points').innerHTML = Array.from({ length: but }, (_, i) => `<i class="${i < bonnes ? 'ok' : ''}"></i>`).join('') + `<b>${minutesLibres()} min de jeu</b>`;
   const reste = but - bonnes;
   $('compte').textContent = reste > 0 ? `Encore ${reste} bonne${reste > 1 ? 's' : ''} réponse${reste > 1 ? 's' : ''} et tu joues` : 'C’est gagné !';
   $('matiere').textContent = exo.titre; $('question').textContent = etat === 'lecture' ? 'Regarde bien, puis cache et écris de mémoire :' : exo.q.replace(/(\p{L})-(?=\p{L})/gu, '$1\u2011'); // « bout-elle » ne se coupe pas en fin de ligne
