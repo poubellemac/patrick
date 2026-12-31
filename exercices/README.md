@@ -8,7 +8,7 @@ Une série = 6 bonnes réponses, en alternant français, maths, orthographe et c
 
 ## Difficulté
 
-La difficulté monte doucement : 6 questions de CE2 pendant les 7 premiers jours de jeu, puis la 6e passe au CM1, puis une de plus tous les 4 jours de jeu, jusqu'à 2 de CE2 et 4 de CM1. Les 2 premières restent toujours faciles. On ne monte que si 8 réponses sur 10 sont justes ; on redescend d'un cran si moins de la moitié des 10 dernières le sont.
+La difficulté monte doucement : 5 questions de CE2, la 6e de CM1 (`cm1Minimum`), puis une de CM1 de plus à partir du 12e jour de jeu et tous les 4 jours de jeu, jusqu'à 2 de CE2 et 4 de CM1. Les 2 premières restent toujours faciles. On ne monte que si 8 réponses sur 10 sont justes ; on redescend d'un cran si moins de la moitié des 10 dernières le sont.
 
 Dans `reglages` : `debut` est la date de départ (`"2026-12-30"`). Tant qu'il vaut `null`, rien n'est compté. **Changer cette date remet la difficulté à zéro.** Les jours déjà joués depuis la nouvelle date restent comptés. `joursParCran` règle les délais. Un jour sans exercice ne compte pas.
 
@@ -24,6 +24,8 @@ Dans une question à choix, on touche une réponse, on peut en changer, puis on 
 Tout est dans `exercices.json`. La page va le chercher en ligne à chaque ouverture, puis toutes les 10 minutes : rien à changer sur le téléphone. Sans réseau, elle garde la dernière copie.
 
 - `reglages` : bonnes réponses, minutes de temps libre, et `partDevoirs` (0,75 : en maths et en conjugaison, 3 questions sur 4 viennent des leçons, le reste est tiré au hasard) ;
+- `minutesParSerie` : minutes de temps libre après la 1re série du jour, la 2e, etc. La dernière valeur sert pour toutes les suivantes, et on repart au début chaque jour. Sans cette liste, `minutes` sert toujours. Tasker accepte de 1 à 30 minutes ;
+- `cm1Minimum` (1) : nombre de questions CM1 en fin de série dès le premier jour. La dernière question est posée une fois à choix, une fois à écrire ;
 - `qcmDebut` (2) : les 2 premières questions sont des QCM ; `partQcm` (0,5) : ensuite, environ une sur deux. Ces deux réglages sont aussi dans `reglages` ;
 - `devoirs` : les leçons. `matiere` : français, maths, orthographe, conjugaison ou monde. `poids` (facultatif) : 3 fait sortir la leçon 3 fois plus souvent ;
 - `problemes` et `conjugaison` : pour les questions tirées au hasard.
