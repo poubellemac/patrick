@@ -4,11 +4,11 @@ Page d'exercices pour enfant (CE2-CM1) : maths, français, sciences, histoire et
 
 Essayer : https://poubellemac.github.io/patrick/exercices/
 
-Une série = 6 bonnes réponses, en alternant français, maths, orthographe et conjugaison (plus une question de sciences, d'histoire ou de géographie). Après une erreur, la page montre la correction pendant quelques secondes, puis pose une autre question du même niveau et de la même matière.
+Une série = 6 bonnes réponses, en alternant français, maths, orthographe et conjugaison (plus une question de sciences, d'histoire ou de géographie). Toutes les réponses s'écrivent, sauf les questions de réflexion. Après une erreur, l'enfant a un 2e essai, sans voir la réponse : trouvé au 2e essai, le point compte. Après 2 erreurs, la page montre la correction pendant quelques secondes, puis pose une autre question du même niveau et de la même matière.
 
 ## Difficulté
 
-La difficulté monte doucement : 5 questions de CE2, la 6e de CM1 (`cm1Minimum`), puis une de CM1 de plus à partir du 12e jour de jeu et tous les 4 jours de jeu, jusqu'à 2 de CE2 et 4 de CM1. Les 2 premières restent toujours faciles. On ne monte que si 8 réponses sur 10 sont justes ; on redescend d'un cran si moins de la moitié des 10 dernières le sont.
+Une série : 2 questions de CE2, puis 4 de CM1 (`cm1Minimum`: 4). Avec `cm1Minimum` plus petit, la difficulté monte toute seule : une question de CM1 de plus après 7 jours de jeu, puis tous les 4 jours de jeu (`joursParCran`), jusqu'à 4. On ne monte que si 8 réponses sur 10 sont justes ; on redescend d'un cran si moins de la moitié des 10 dernières le sont.
 
 Dans `reglages` : `debut` est la date de départ (`"2026-12-30"`). Tant qu'il vaut `null`, rien n'est compté. **Changer cette date remet la difficulté à zéro.** Les jours déjà joués depuis la nouvelle date restent comptés. `joursParCran` règle les délais. Un jour sans exercice ne compte pas.
 
@@ -25,7 +25,9 @@ Tout est dans `exercices.json`. La page va le chercher en ligne à chaque ouvert
 
 - `reglages` : bonnes réponses, minutes de temps libre, et `partDevoirs` (0,75 : en maths et en conjugaison, 3 questions sur 4 viennent des leçons, le reste est tiré au hasard) ;
 - `minutesParSerie` : minutes de temps libre après la 1re série du jour, la 2e, etc. La dernière valeur sert pour toutes les suivantes, et on repart au début chaque jour. Sans cette liste, `minutes` sert toujours. Tasker accepte de 1 à 30 minutes ;
-- `cm1Minimum` (1) : nombre de questions CM1 en fin de série dès le premier jour. La dernière question est posée une fois à choix, une fois à écrire ;
+- `pause` : `{"apres": 60, "duree": 60}`. Après 60 minutes de temps libre gagné, la page affiche une pause et l'heure de reprise. 60 minutes sans jouer remettent le compteur à zéro. Le temps passé à répondre et le code adulte ne comptent pas comme du jeu. Sans ce réglage, pas de pause ;
+- `cm1Minimum` (4) : nombre de questions CM1 en fin de série dès le premier jour ;
+- `qcm` (`false`) : `true` remet les questions à choix ;
 - `qcmDebut` (2) : les 2 premières questions sont des QCM ; `partQcm` (0,5) : ensuite, environ une sur deux. Ces deux réglages sont aussi dans `reglages` ;
 - `devoirs` : les leçons. `matiere` : français, maths, orthographe, conjugaison ou monde. `poids` (facultatif) : 3 fait sortir la leçon 3 fois plus souvent ;
 - `problemes` et `conjugaison` : pour les questions tirées au hasard.
@@ -33,8 +35,9 @@ Tout est dans `exercices.json`. La page va le chercher en ligne à chaque ouvert
 Une question : `{"q": "La moitié de 8 ?", "r": ["4"], "aide": "4 + 4 = 8", "niveau": 1}`. En option :
 - `r` : plusieurs réponses acceptées, la première est celle affichée ;
 - `niveau` : 1 = CE2 vraiment facile (par défaut), 2 ou 3 = plus dur ou CM1. Les 2 premières questions d'une série sont prises dans le niveau 1 : pas de grosse opération, pas de date à savoir ;
+- `approx` : `true` accepte une petite faute d'orthographe, puis montre le mot bien écrit ;
 - `faux` : 2 ou 3 mauvaises réponses. La question sort alors tantôt en QCM, tantôt à écrire (inutile si la réponse est un nombre entier) ;
-- `choix` : 2 à 5 propositions, dont la première réponse de `r`. La question sort toujours en QCM ;
+- `choix` : 2 à 5 propositions, dont la première réponse de `r`. La question sort toujours en QCM, donc jamais si `qcm` vaut `false` ;
 - `indice` : `true` affiche la première lettre et le nombre de lettres quand il faut écrire la réponse ;
 - `avant` : pronom affiché devant la réponse ;
 - `memoriser` : mot montré, puis caché, à écrire de mémoire ;

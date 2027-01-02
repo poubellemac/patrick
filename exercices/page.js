@@ -16,7 +16,7 @@ const ATTENTE = 5;          // secondes à attendre après une erreur
 const ATTENTE_LONGUE = 10;  // à partir de 3 erreurs de suite : répondre au hasard ne sert à rien
 const BASE = ['français', 'maths', 'orthographe', 'conjugaison'];
 
-let donnees = null, exo = null, saisie = '', bonnes = 0, etat = 'saisie', essaiAccent = false;
+let donnees = null, exo = null, saisie = '', bonnes = 0, etat = 'saisie', premierEssai = null;   // premierEssai : la 1re réponse, fausse, à la question affichée
 let fautes = 0;             // erreurs de suite
 let ratees = [];            // leçons des questions ratées dans la série
 let cran = 0;               // difficulté de la série, voir ajuster()
@@ -61,7 +61,8 @@ function ajuster() {
 // « cm1Minimum » : nombre de questions CM1 à la fin de la série dès le premier jour, même au cran 0.
 const estFacile = () => bonnes < FACILES || bonnes < donnees.reglages.bonnesReponses - Math.max(cran, donnees.reglages.cm1Minimum || 0);
 // La dernière question, si elle est de niveau CM1, est posée une fois à choix, une fois à écrire.
-const derniereCm1 = () => bonnes === donnees.reglages.bonnesReponses - 1 && !estFacile();
+const avecQcm = () => donnees.reglages.qcm === true;   // sinon, toutes les réponses s'écrivent (sauf les questions de réflexion)
+const derniereCm1 = () => avecQcm() && bonnes === donnees.reglages.bonnesReponses - 1 && !estFacile();
 const derniereEnQcm = () => memoire.lire('derniereEnQcm', true) !== false;
 
 // ---------- Historique ----------
@@ -99,6 +100,42 @@ function texteSms(jour) {
 function preparerSms(jour) {
   if (typeof tk === 'undefined' || !tk.writeFile) return;
   try { tk.writeFile('Tasker/petit-neveu/exercices/sms_du_jour.txt', `${dateIso()}\n${texteSms(jour).slice(0, 300)}`, false); } catch (e) { /* Tasker garde ses propres chiffres */ }
+}
+
+// ---------- Pause ----------
+// « pause » : après « apres » minutes de temps libre gagné, plus d'exercices ni de jeu pendant « duree » minutes.
+// Autant de temps sans jouer remet le compteur à zéro. Le temps passé à répondre ne compte pas comme du jeu, le code adulte non plus.
+// « jeux » : [début, minutes] de chaque temps libre depuis la dernière remise à zéro.
+function jeuxComptes() {
+  const { pause } = donnees.reglages, l = memoire.lire('jeux', []), t = Date.now();
+  if (!pause || !Array.isArray(l)) return [];
+  let gardes = [], fin = 0;
+  for (const [d, m] of l.filter(x => Array.isArray(x) && x[0] > 0 && x[0] <= t && x[1] > 0)) {
+    if (d - fin >= pause.duree * 60000) gardes = [];
+    gardes.push([d, m]); fin = d + m * 60000;
+  }
+  return t - fin >= pause.duree * 60000 ? [] : gardes;
+}
+const minutesJouees = l => l.reduce((s, x) => s + x[1], 0);
+// L'heure de fin de la pause, ou 0 s'il n'y a pas de pause.
+function finPause() {
+  const { pause } = donnees.reglages, l = jeuxComptes();
+  if (!l.length || minutesJouees(l) < pause.apres) return 0;
+  const [d, m] = l[l.length - 1];
+  return d + (m + pause.duree) * 60000;
+}
+const heure = t => { const d = new Date(t); return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`; };
+let minuteurPause = 0;
+function afficherPause() {
+  const fin = finPause();
+  clearTimeout(minuteurPause);
+  if (!fin) return false;
+  for (const x of ['exo', 'clavier', 'fin']) $(x).hidden = true;
+  document.querySelector('header').hidden = true; $('pause').hidden = false;
+  // Arrondi à la minute du dessus, pour ne pas revenir trop tôt.
+  $('textePause').textContent = `Tu as bien joué. Les exercices et les jeux reviennent à ${heure(Math.ceil(fin / 60000) * 60000)}.`;
+  minuteurPause = setTimeout(() => { if (!afficherPause()) demarrer(); }, Math.min(20000, Math.max(1000, fin - Date.now())));
+  return true;
 }
 
 // ---------- Tasker ----------
@@ -181,15 +218,14 @@ function programmer() {
 function tirer() {
   const { partDevoirs = 0.75, qcmDebut = 2, partQcm = 0.5 } = donnees.reglages;
   const facile = estFacile(), derniere = derniereCm1();
-  const qcm = derniere ? derniereEnQcm() : bonnes < qcmDebut || Math.random() < partQcm;
-  // Les questions « monde » n'existent qu'à choix.
-  const matiere = derniere && !qcm && programme[bonnes] === 'monde' ? parmi(BASE.filter(m => m !== programme[bonnes - 1])) : programme[bonnes];
+  const qcm = avecQcm() && (derniere ? derniereEnQcm() : bonnes < qcmDebut || Math.random() < partQcm);
+  const matiere = programme[bonnes];
   const auHasard = () => matiere === 'conjugaison' ? conjugaison(facile) : maths(facile);
   let e = null;
   if (!['maths', 'conjugaison'].includes(matiere) || Math.random() < partDevoirs)
-    e = lecon(matiere, facile, qcm) || lecon(matiere, facile, true);   // certaines leçons n'existent qu'en QCM
+    e = lecon(matiere, facile, qcm) || avecQcm() && lecon(matiere, facile, true);   // certaines leçons n'existent qu'en QCM
   e = e || auHasard();
-  return e.choix || (qcm && possibleEnQcm(e)) ? mettreEnQcm(e) : e;
+  return avecQcm() && e.choix || (qcm && possibleEnQcm(e)) ? mettreEnQcm(e) : e;
 }
 
 // ---------- Questions de réflexion ----------
@@ -228,7 +264,7 @@ function nouvelle() {
     if (!vues.includes(cle(exo)) && (!derniereCm1() || !!exo.choix === derniereEnQcm())) break;
   }
   vues = [...vues, cle(exo)].slice(-60);
-  saisie = ''; etat = exo.memoriser ? 'lecture' : 'saisie'; essaiAccent = false;
+  saisie = ''; etat = exo.memoriser ? 'lecture' : 'saisie'; premierEssai = null;
   $('retour').innerHTML = '';
   afficher();
 }
@@ -236,7 +272,7 @@ const cle = e => [e.q, e.avant, e.memoriser, e.horloge, e.polygone].join('|');
 
 // ---------- Correction ----------
 const propre = t => t.toLowerCase().replace(/[’`]/g, "'").replace(/œ/g, 'oe').replace(/[.?!]+\s*$/, '').replace(/\s+/g, ' ').trim();
-const chiffres = t => /^[\d\s.,h]+$/.test(t) ? t.replace(/\s/g, '').replace('.', ',') : t;
+const chiffres = t => /^[\d\s.,h/]+$/.test(t) ? t.replace(/\s/g, '').replace('.', ',') : t;
 const sansAccent = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 function ligne(classe, texte) { const p = document.createElement('p'); p.className = classe; p.textContent = texte; $('retour').append(p); return p; }
@@ -276,6 +312,7 @@ const estNombre = t => /^\d+(,\d+)?$/.test(t);
 
 // Une explication courte si la réponse est proche de la bonne, sinon null.
 function indice(r, bonne) {
+  if (bonne.includes('/')) return null;   // une fraction
   if (estNombre(r) && estNombre(bonne)) {
     const x = parseFloat(r.replace(',', '.')), y = parseFloat(bonne.replace(',', '.')), e = Math.abs(x - y);
     if (e === 0) return null;
@@ -334,12 +371,18 @@ function valider() {
   // « il chante » vaut « chante » : le pronom est déjà affiché.
   if (exo.avant && r.startsWith(exo.avant)) r = r.slice(exo.avant.length).trim();
   const attendues = exo.r.map(x => chiffres(propre(x)));
+  if (premierEssai === r) { $('retour').innerHTML = ''; ligne('presque', 'C’est la même réponse. Cherche encore.'); return; }
   $('retour').innerHTML = '';
-  if (attendues.includes(r)) {
+  const proche = exo.approx && !attendues.includes(r) && attendues.find(x => x.length > 4 && distance(sansAccent(x), sansAccent(r)) <= Math.max(1, Math.floor(x.length / 5)));
+  if (attendues.includes(r) || proche) {
     if (derniere) memoire.ecrire('derniereEnQcm', !exo.choix);
-    bonnes++; fautes = 0; noter(true); compter(true); etat = 'suite'; ligne('bon', encourager());
-  } else if (!exo.choix && !essaiAccent && attendues.some(x => sansAccent(x) === sansAccent(r))) {
-    essaiAccent = true; ligne('presque', 'Presque ! Regarde bien les accents.'); return;
+    bonnes++; fautes = 0; noter(true); compter(true); etat = 'suite'; ligne('bon', encourager()); if (proche) ligne('', `On écrit : ${exo.r[attendues.indexOf(proche)]}`);
+  } else if (!exo.choix && premierEssai === null) {
+    // Un 2e essai, sans montrer la réponse. Trouvé au 2e essai : le point compte.
+    premierEssai = r;
+    ligne('presque', attendues.some(x => sansAccent(x) === sansAccent(r)) ? 'Presque ! Regarde bien les accents, et recommence.' : 'Tu t’es trompé, recommence.');
+    ligne('', `Tu avais écrit : ${saisie.trim()}`);
+    saisie = ''; afficherReponse(); return;
   } else {
     if (derniere) memoire.ecrire('derniereEnQcm', !exo.choix);
     fautes++; ratees.push(exo.titre); noter(false); compter(false); corriger(r); patienter(fautes >= 3 ? ATTENTE_LONGUE : ATTENTE); return;
@@ -366,11 +409,15 @@ function gagner() {
   const min = minutesLibres();   // avant de compter cette série
   historiser(jour => { jour.series++; });
   $('exo').hidden = true; $('clavier').hidden = true; $('fin').hidden = false;
+  // Noté avant d'appeler Tasker, qui ferme la page ; effacé si Tasker n'a pas répondu.
+  const avant = jeuxComptes();
+  memoire.ecrire('jeux', [...avant, [Date.now(), min]]);
   let dansTasker = false, erreur = '';
   try { dansTasker = tasker('PN Liberer', min, resume()); } catch (e) { erreur = String(e); }
+  if (!dansTasker) memoire.ecrire('jeux', avant);
   $('refaire').hidden = dansTasker;
   $('texteFin').textContent = erreur ? 'Le téléphone ne s’est pas débloqué. Appelle un adulte. (' + erreur + ')'
-    : dansTasker ? `Tu as ${min} minutes de temps libre.`
+    : dansTasker ? `Tu as ${min} minutes de temps libre.${finPause() ? ' Ensuite, ce sera la pause.' : ''}`
     : `Sur le téléphone, tu aurais ${min} minutes de temps libre.`;
 }
 
@@ -396,7 +443,7 @@ function clavier() {
       f.append(b);
     });
   } else if (etat === 'saisie') {
-    const nombre = exo.r.every(x => /^[\d\s.,h]+$/.test(x)), heure = nombre && exo.r[0].includes('h');
+    const nombre = exo.r.every(x => /^[\d\s.,h/]+$/.test(x)), heure = nombre && exo.r[0].includes('h');
     f.className = nombre ? 'num' : '';
     const rangs = nombre ? ['123', '456', '789'] : LETTRES;
     rangs.forEach((r, i) => {
@@ -406,7 +453,7 @@ function clavier() {
       f.append(d);
     });
     const bas = document.createElement('div'); bas.className = 'rang';
-    if (nombre) bas.append(heure ? touche('h', ecrire('h')) : touche(',', ecrire(',')), touche('0', ecrire('0')), touche('⌫', effacer));
+    if (nombre) bas.append(heure ? touche('h', ecrire('h')) : exo.r[0].includes('/') ? touche('/', ecrire('/')) : touche(',', ecrire(',')), touche('0', ecrire('0')), touche('⌫', effacer));
     else bas.append(touche('-', ecrire('-')), touche('espace', ecrire(' '), 'espace'));
     f.append(bas);
   }
@@ -462,7 +509,7 @@ function afficher() {
 
 // Clavier d'ordinateur, pour essayer la page
 addEventListener('keydown', e => {
-  if (!$('code').hidden || !exo || exo.choix && etat === 'saisie' && e.key !== 'Enter' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
+  if (!$('code').hidden || !$('pause').hidden || !exo || exo.choix && etat === 'saisie' && e.key !== 'Enter' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Enter') { e.preventDefault(); valider(); }
   else if (e.key === 'Backspace') effacer();
   else if (e.key.length === 1) { e.preventDefault(); ecrire(e.key)(); }
@@ -491,7 +538,11 @@ async function charger() {
 // Si la page reste ouverte longtemps, elle reprend les nouvelles questions du site toutes les 10 minutes.
 setInterval(async () => { const d = await telecharger(); if (d) donnees = d; }, 600000);
 
-function demarrer() { bonnes = 0; fautes = 0; ratees = []; cran = ajuster(); historiser(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle(); }
+function demarrer() {
+  if (afficherPause()) return historiser();   // le texte du SMS reste à jour
+  $('pause').hidden = true; document.querySelector('header').hidden = false;
+  bonnes = 0; fautes = 0; ratees = []; cran = ajuster(); historiser(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle();
+}
 $('refaire').onclick = demarrer;
 
 // ---------- Code adulte ----------
