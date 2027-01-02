@@ -264,7 +264,7 @@ function nouvelle() {
     if (!vues.includes(cle(exo)) && (!derniereCm1() || !!exo.choix === derniereEnQcm())) break;
   }
   vues = [...vues, cle(exo)].slice(-60);
-  saisie = ''; etat = exo.memoriser ? 'lecture' : 'saisie'; premierEssai = null;
+  saisie = ''; apres = 0; etat = exo.memoriser ? 'lecture' : 'saisie'; premierEssai = null;
   $('retour').innerHTML = '';
   afficher();
 }
@@ -381,7 +381,7 @@ function valider() {
     premierEssai = r;
     ligne('presque', attendues.some(x => sansAccent(x) === sansAccent(r)) ? 'Presque ! Regarde bien les accents, et recommence.' : 'Tu t’es trompé, recommence.');
     ligne('', `Tu avais écrit : ${saisie.trim()}`);
-    saisie = ''; afficherReponse(); $('retour').scrollIntoView({ block: 'nearest' }); return;
+    saisie = ''; apres = 0; afficherReponse(); $('retour').scrollIntoView({ block: 'nearest' }); return;
   } else {
     if (derniere) memoire.ecrire('derniereEnQcm', !exo.choix);
     fautes++; ratees.push(exo.titre); noter(false); compter(false); corriger(r); patienter(fautes >= 3 ? ATTENTE_LONGUE : ATTENTE); return;
@@ -426,8 +426,17 @@ function touche(texte, action, classe = '') {
   const b = document.createElement('button');
   b.className = 't ' + classe; b.textContent = texte; b.onclick = action; return b;
 }
-const ecrire = c => () => { if (etat === 'saisie' && saisie.length < 60) { saisie += c; afficherReponse(); } };
-const effacer = () => { if (etat === 'saisie') { saisie = saisie.slice(0, -1); afficherReponse(); } };
+// Le curseur : nombre de lettres qui restent après lui (0 = à la fin). Les flèches le déplacent.
+let apres = 0;
+const couper = () => { const i = Math.max(0, saisie.length - apres); return [saisie.slice(0, i), saisie.slice(i)]; };
+const ecrire = c => () => { if (etat === 'saisie' && saisie.length < 60) { const [a, b] = couper(); saisie = a + c + b; afficherReponse(); } };
+const effacer = () => { if (etat === 'saisie') { const [a, b] = couper(); saisie = a.slice(0, -1) + b; afficherReponse(); } };
+const deplacer = d => () => { if (etat === 'saisie') { apres = Math.min(saisie.length, Math.max(0, apres - d)); afficherReponse(); } };
+function fleches() {
+  const g = touche('←', deplacer(-1)), d = touche('→', deplacer(1));
+  g.setAttribute('aria-label', 'Curseur à gauche'); d.setAttribute('aria-label', 'Curseur à droite');
+  return [g, d];
+}
 
 function clavier() {
   const f = $('clavier'); f.innerHTML = '';
@@ -453,8 +462,9 @@ function clavier() {
     });
     const bas = document.createElement('div'); bas.className = 'rang';
     if (nombre) bas.append(heure ? touche('h', ecrire('h')) : exo.r[0].includes('/') ? touche('/', ecrire('/')) : touche(',', ecrire(',')), touche('0', ecrire('0')), touche('⌫', effacer));
-    else bas.append(touche('-', ecrire('-')), touche('espace', ecrire(' '), 'espace'));
+    else bas.append(touche('-', ecrire('-')), touche('espace', ecrire(' '), 'espace'), ...fleches());
     f.append(bas);
+    if (nombre) { const d = document.createElement('div'); d.className = 'rang'; d.append(...fleches()); f.append(d); }
   }
   const v = document.createElement('button');
   v.className = 'principal'; v.id = 'valider'; v.onclick = valider;
@@ -485,8 +495,11 @@ function dessin() {
 function afficherReponse() {
   const r = $('reponse'); r.innerHTML = ''; r.hidden = (!!exo.choix && !exo.avant) || etat === 'lecture';
   if (exo.avant) { const s = document.createElement('span'); s.className = 'avant'; s.textContent = exo.avant; r.append(s); }
-  const t = document.createElement('span'); t.style.whiteSpace = 'pre-wrap'; t.textContent = saisie; r.append(t);
-  if (etat === 'saisie' && !exo.choix) { const c = document.createElement('span'); c.className = 'curseur'; r.append(c); }
+  const t = document.createElement('span'); t.className = 'texte'; r.append(t);
+  if (etat === 'saisie' && !exo.choix) {
+    const [a, b] = couper(), c = document.createElement('span'); c.className = 'curseur';
+    t.append(a, c, b);
+  } else t.textContent = saisie;
   const v = $('valider'); if (v) v.disabled = etat === 'saisie' && !saisie.trim();
 }
 
@@ -511,6 +524,8 @@ addEventListener('keydown', e => {
   if (!$('code').hidden || !$('pause').hidden || !exo || exo.choix && etat === 'saisie' && e.key !== 'Enter' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Enter') { e.preventDefault(); valider(); }
   else if (e.key === 'Backspace') effacer();
+  else if (e.key === 'ArrowLeft') deplacer(-1)();
+  else if (e.key === 'ArrowRight') deplacer(1)();
   else if (e.key.length === 1) { e.preventDefault(); ecrire(e.key)(); }
 });
 
