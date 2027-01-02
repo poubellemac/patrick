@@ -4,7 +4,7 @@ Page d'exercices pour enfant (CE2-CM1) : maths, français, sciences, histoire et
 
 Essayer : https://poubellemac.github.io/patrick/exercices/
 
-Une série = 6 bonnes réponses, en alternant français, maths, orthographe et conjugaison (plus une question de sciences, d'histoire ou de géographie). Toutes les réponses s'écrivent, sauf les questions de réflexion. Après une erreur, l'enfant a un 2e essai, sans voir la réponse : trouvé au 2e essai, le point compte. Après 2 erreurs, la page montre la correction pendant quelques secondes, puis pose une autre question du même niveau et de la même matière.
+Une série = 6 bonnes réponses, en alternant français, maths, orthographe et conjugaison (plus une question de sciences, d'histoire ou de géographie). Toutes les réponses s'écrivent, sauf les questions de réflexion. Une faute d'orthographe ou d'accent compte comme une erreur. Après une erreur, l'enfant a un 2e essai, sans voir la réponse : trouvé au 2e essai, le point compte. Après 2 erreurs, la page montre la correction pendant quelques secondes, puis pose une autre question du même niveau et de la même matière.
 
 ## Difficulté
 
@@ -35,7 +35,6 @@ Tout est dans `exercices.json`. La page va le chercher en ligne à chaque ouvert
 Une question : `{"q": "La moitié de 8 ?", "r": ["4"], "aide": "4 + 4 = 8", "niveau": 1}`. En option :
 - `r` : plusieurs réponses acceptées, la première est celle affichée ;
 - `niveau` : 1 = CE2 vraiment facile (par défaut), 2 ou 3 = plus dur ou CM1. Les 2 premières questions d'une série sont prises dans le niveau 1 : pas de grosse opération, pas de date à savoir ;
-- `approx` : `true` accepte une petite faute d'orthographe, puis montre le mot bien écrit ;
 - `faux` : 2 ou 3 mauvaises réponses. La question sort alors tantôt en QCM, tantôt à écrire (inutile si la réponse est un nombre entier) ;
 - `choix` : 2 à 5 propositions, dont la première réponse de `r`. La question sort toujours en QCM, donc jamais si `qcm` vaut `false` ;
 - `indice` : `true` affiche la première lettre et le nombre de lettres quand il faut écrire la réponse ;
