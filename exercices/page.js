@@ -134,16 +134,15 @@ function finPause() {
   return arrondir(d + (m + pause.duree) * 60000);
 }
 const heure = t => { const d = new Date(t); return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`; };
-let minuteurPause = 0;
-function afficherPause() {
-  const fin = finPause();
+// Pendant la pause, les questions continuent pour s'entraîner : elles ne font rien gagner et ne changent pas l'heure de reprise.
+// « reprise » : l'heure de fin de la pause en cours, 0 hors pause.
+let reprise = 0, minuteurPause = 0;
+function veillerPause() {
   clearTimeout(minuteurPause);
-  if (!fin) return false;
-  for (const x of ['exo', 'clavier', 'fin']) $(x).hidden = true;
-  document.querySelector('header').hidden = true; $('pause').hidden = false;
-  $('textePause').textContent = `Attendre ${heure(fin)}`;
-  minuteurPause = setTimeout(() => { if (!afficherPause()) demarrer(); }, Math.min(20000, Math.max(1000, fin - Date.now())));
-  return true;
+  if (!reprise) return;
+  // À l'heure dite, une vraie série commence, dès que la correction affichée est lue.
+  if (!finPause() && etat !== 'attente') return demarrer();
+  minuteurPause = setTimeout(veillerPause, Math.min(20000, Math.max(1000, reprise - Date.now())));
 }
 
 // ---------- Tasker ----------
@@ -249,7 +248,7 @@ function lireReflexions() {
 function reflexion() {
   const liste = donnees.reflexions || [], parSemaine = donnees.reglages.reflexionsParSemaine || 0;
   const jour = lireHistorique().jours[dateIso()];
-  if (!liste.length || bonnes !== 1 || !jour || jour.series !== 1) return null;
+  if (reprise || !liste.length || bonnes !== 1 || !jour || jour.series !== 1) return null;
   const faites = lireReflexions(), rang = (new Date(Date.now()).getDay() + 6) % 7;   // lundi = 0
   const reste = parSemaine - faites.filter(x => x.j >= jourMoins(rang)).length;
   if (reste <= 0 || faites.some(x => x.j === dateIso())) return null;
@@ -266,6 +265,8 @@ function repondreLibrement() {
 }
 
 function nouvelle() {
+  if (reprise && !finPause()) return demarrer();
+  if (reprise && bonnes >= donnees.reglages.bonnesReponses) { bonnes = 0; programme = programmer(); }
   exo = reflexion();
   for (let essai = 0; !(exo && exo.libre) && essai < 30; essai++) {
     exo = tirer();
@@ -365,13 +366,13 @@ function corriger(r) {
     } else ligne('faux', 'Pas tout à fait. La bonne réponse : ' + bonne);
   }
   if (exo.aide) ligne('', exo.aide);
-  ligne('', 'Pas grave, tu gardes tes points.');
+  if (!reprise) ligne('', 'Pas grave, tu gardes tes points.');
 }
 
 function valider() {
   if (etat === 'attente') return;
   if (etat === 'lecture') { etat = 'saisie'; return afficher(); }
-  if (etat === 'suite') return bonnes >= donnees.reglages.bonnesReponses ? gagner() : nouvelle();
+  if (etat === 'suite') return !reprise && bonnes >= donnees.reglages.bonnesReponses ? gagner() : nouvelle();
   if (!saisie.trim()) return;
   if (exo.libre) return repondreLibrement();
   let r = chiffres(propre(saisie));
@@ -517,9 +518,9 @@ const aTrous = mot => `Indice : ${mot[0]}${' _'.repeat(mot.length - 1)} (${mot.l
 function afficher() {
   document.querySelector('main').scrollTop = 0;
   const but = donnees.reglages.bonnesReponses;
-  $('points').innerHTML = Array.from({ length: but }, (_, i) => `<i class="${i < bonnes ? 'ok' : ''}"></i>`).join('') + `<b>${tempsRestant()}</b>`;
+  $('points').innerHTML = reprise ? `<b class="attendre">Attendre ${heure(reprise)}</b>` : Array.from({ length: but }, (_, i) => `<i class="${i < bonnes ? 'ok' : ''}"></i>`).join('') + `<b>${tempsRestant()}</b>`;
   const reste = but - bonnes;
-  $('compte').textContent = reste > 0 ? `Encore ${reste} bonne${reste > 1 ? 's' : ''} réponse${reste > 1 ? 's' : ''} et tu joues` : 'C’est gagné !';
+  $('compte').textContent = reprise ? 'Tu peux t’entraîner, sans gagner de minutes.' : reste > 0 ? `Encore ${reste} bonne${reste > 1 ? 's' : ''} réponse${reste > 1 ? 's' : ''} et tu joues` : 'C’est gagné !';
   $('matiere').textContent = exo.titre; $('question').textContent = etat === 'lecture' ? 'Regarde bien, puis cache et écris de mémoire :' : exo.q.replace(/(\p{L})-(?=\p{L})/gu, '$1\u2011'); // « bout-elle » ne se coupe pas en fin de ligne
   $('indice').hidden = !exo.indice || !!exo.choix; $('indice').textContent = exo.indice ? aTrous(exo.r[0]) : '';
   $('modele').hidden = etat !== 'lecture'; $('modele').textContent = etat === 'lecture' ? exo.memoriser : '';
@@ -529,7 +530,7 @@ function afficher() {
 
 // Clavier d'ordinateur, pour essayer la page
 addEventListener('keydown', e => {
-  if (!$('code').hidden || !$('pause').hidden || !exo || exo.choix && etat === 'saisie' && e.key !== 'Enter' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
+  if (!$('code').hidden || !exo || exo.choix && etat === 'saisie' && e.key !== 'Enter' || !$('fin').hidden || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Enter') { e.preventDefault(); valider(); }
   else if (e.key === 'Backspace') effacer();
   else if (e.key === 'ArrowLeft') deplacer(-1)();
@@ -561,9 +562,8 @@ async function charger() {
 setInterval(async () => { const d = await telecharger(); if (d) donnees = d; }, 600000);
 
 function demarrer() {
-  if (afficherPause()) return historiser();   // le texte du SMS reste à jour
-  $('pause').hidden = true; document.querySelector('header').hidden = false;
-  bonnes = 0; fautes = 0; ratees = []; cran = ajuster(); historiser(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle();
+  reprise = finPause();
+  bonnes = 0; fautes = 0; ratees = []; cran = ajuster(); historiser(); programme = programmer(); $('fin').hidden = true; $('exo').hidden = false; $('clavier').hidden = false; nouvelle(); veillerPause();
 }
 $('refaire').onclick = demarrer;
 
