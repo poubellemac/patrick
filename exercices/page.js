@@ -373,16 +373,15 @@ function valider() {
   const attendues = exo.r.map(x => chiffres(propre(x)));
   if (premierEssai === r) { $('retour').innerHTML = ''; ligne('presque', 'C’est la même réponse. Cherche encore.'); return; }
   $('retour').innerHTML = '';
-  const proche = exo.approx && !attendues.includes(r) && attendues.find(x => x.length > 4 && distance(sansAccent(x), sansAccent(r)) <= Math.max(1, Math.floor(x.length / 5)));
-  if (attendues.includes(r) || proche) {
+  if (attendues.includes(r)) {
     if (derniere) memoire.ecrire('derniereEnQcm', !exo.choix);
-    bonnes++; fautes = 0; noter(true); compter(true); etat = 'suite'; ligne('bon', encourager()); if (proche) ligne('', `On écrit : ${exo.r[attendues.indexOf(proche)]}`);
+    bonnes++; fautes = 0; noter(true); compter(true); etat = 'suite'; ligne('bon', encourager());
   } else if (!exo.choix && premierEssai === null) {
     // Un 2e essai, sans montrer la réponse. Trouvé au 2e essai : le point compte.
     premierEssai = r;
     ligne('presque', attendues.some(x => sansAccent(x) === sansAccent(r)) ? 'Presque ! Regarde bien les accents, et recommence.' : 'Tu t’es trompé, recommence.');
     ligne('', `Tu avais écrit : ${saisie.trim()}`);
-    saisie = ''; afficherReponse(); return;
+    saisie = ''; afficherReponse(); $('retour').scrollIntoView({ block: 'nearest' }); return;
   } else {
     if (derniere) memoire.ecrire('derniereEnQcm', !exo.choix);
     fautes++; ratees.push(exo.titre); noter(false); compter(false); corriger(r); patienter(fautes >= 3 ? ATTENTE_LONGUE : ATTENTE); return;
@@ -479,7 +478,7 @@ function dessin() {
     const points = Array.from({ length: n }, (_, i) => pos(i * 360 / n + 14, rayon[i % 4]).join()).join(' ');
     s = `<polygon points="${points}" fill="#dfe6f1" stroke="#1f5fbf" stroke-width="2.5" stroke-linejoin="round"/>`;
   }
-  $('dessin').hidden = !s;
+  $('dessin').hidden = !s; $('dessin').className = exo.polygone ? 'petit' : '';
   $('dessin').innerHTML = s && `<svg viewBox="0 0 100 100" aria-hidden="true">${s}</svg>`;
 }
 
