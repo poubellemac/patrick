@@ -109,20 +109,29 @@ function preparerSms(jour) {
 function jeuxComptes() {
   const { pause } = donnees.reglages, l = memoire.lire('jeux', []), t = Date.now();
   if (!pause || !Array.isArray(l)) return [];
-  let gardes = [], fin = 0;
+  let gardes = [], reprise = 0;
   for (const [d, m] of l.filter(x => Array.isArray(x) && x[0] > 0 && x[0] <= t && x[1] > 0)) {
-    if (d - fin >= pause.duree * 60000) gardes = [];
-    gardes.push([d, m]); fin = d + m * 60000;
+    // Un jeu lancé après une heure complète : la pause était finie.
+    if (d >= reprise || minutesJouees(gardes) >= pause.apres) gardes = [];
+    gardes.push([d, m]); reprise = d + (m + pause.duree) * 60000;
+    if (minutesJouees(gardes) >= pause.apres) reprise = arrondir(reprise);
   }
-  return t - fin >= pause.duree * 60000 ? [] : gardes;
+  return t >= reprise ? [] : gardes;
 }
 const minutesJouees = l => l.reduce((s, x) => s + x[1], 0);
+// La pause finit à la dizaine de minutes du dessus : 10 h 45 devient 10 h 50, 10 h 50 ne change pas.
+const arrondir = t => { const d = new Date(t); d.setSeconds(0, 0); d.setMinutes(Math.ceil(d.getMinutes() / 10) * 10); return d.getTime(); };
+// « Reste 40 minutes de jeu » avant la pause. Sans pause réglée, la durée du prochain temps libre.
+function tempsRestant() {
+  const { pause } = donnees.reglages;
+  return pause ? `Reste ${Math.max(0, pause.apres - minutesJouees(jeuxComptes()))} minutes de jeu` : `${minutesLibres()} min de jeu`;
+}
 // L'heure de fin de la pause, ou 0 s'il n'y a pas de pause.
 function finPause() {
   const { pause } = donnees.reglages, l = jeuxComptes();
   if (!l.length || minutesJouees(l) < pause.apres) return 0;
   const [d, m] = l[l.length - 1];
-  return d + (m + pause.duree) * 60000;
+  return arrondir(d + (m + pause.duree) * 60000);
 }
 const heure = t => { const d = new Date(t); return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`; };
 let minuteurPause = 0;
@@ -132,8 +141,7 @@ function afficherPause() {
   if (!fin) return false;
   for (const x of ['exo', 'clavier', 'fin']) $(x).hidden = true;
   document.querySelector('header').hidden = true; $('pause').hidden = false;
-  // Arrondi à la minute du dessus, pour ne pas revenir trop tôt.
-  $('textePause').textContent = `Tu as bien joué. Les exercices et les jeux reviennent à ${heure(Math.ceil(fin / 60000) * 60000)}.`;
+  $('textePause').textContent = `Attendre ${heure(fin)}`;
   minuteurPause = setTimeout(() => { if (!afficherPause()) demarrer(); }, Math.min(20000, Math.max(1000, fin - Date.now())));
   return true;
 }
@@ -509,7 +517,7 @@ const aTrous = mot => `Indice : ${mot[0]}${' _'.repeat(mot.length - 1)} (${mot.l
 function afficher() {
   document.querySelector('main').scrollTop = 0;
   const but = donnees.reglages.bonnesReponses;
-  $('points').innerHTML = Array.from({ length: but }, (_, i) => `<i class="${i < bonnes ? 'ok' : ''}"></i>`).join('') + `<b>${minutesLibres()} min de jeu</b>`;
+  $('points').innerHTML = Array.from({ length: but }, (_, i) => `<i class="${i < bonnes ? 'ok' : ''}"></i>`).join('') + `<b>${tempsRestant()}</b>`;
   const reste = but - bonnes;
   $('compte').textContent = reste > 0 ? `Encore ${reste} bonne${reste > 1 ? 's' : ''} réponse${reste > 1 ? 's' : ''} et tu joues` : 'C’est gagné !';
   $('matiere').textContent = exo.titre; $('question').textContent = etat === 'lecture' ? 'Regarde bien, puis cache et écris de mémoire :' : exo.q.replace(/(\p{L})-(?=\p{L})/gu, '$1\u2011'); // « bout-elle » ne se coupe pas en fin de ligne
